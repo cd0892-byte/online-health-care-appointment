@@ -1,0 +1,2618 @@
+import javax.swing.*;
+import javax.swing.border.*;
+import java.awt.*;
+import java.awt.event.*;
+import java.util.*;
+import java.util.List;
+import javax.swing.table.DefaultTableModel;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.awt.image.BufferedImage;
+import java.io.*;
+import java.nio.file.*;
+import java.text.SimpleDateFormat;
+
+public class DoctorAppointmentSystem extends JFrame {
+    private CardLayout cardLayout;
+    private JPanel mainPanel;
+    private List<Doctor> doctors;
+    private List<Appointment> appointments;
+    private List<User> users;
+    private User currentUser;
+    
+    // Data file paths
+    private static final String DATA_DIR = "healthcare_data";
+    private static final String USERS_FILE = DATA_DIR + "/users.dat";
+    private static final String APPOINTMENTS_FILE = DATA_DIR + "/appointments.dat";
+    private static final String DOCTORS_FILE = DATA_DIR + "/doctors.dat";
+    
+    // UI Components
+    private JTextField loginEmailField;
+    private JPasswordField loginPasswordField;
+    private JTextField regFirstNameField, regLastNameField, regEmailField, regPhoneField;
+    private JPasswordField regPasswordField;
+    private JComboBox<String> regGenderComboBox;
+    private JComboBox<String> doctorComboBox, timeSlotComboBox;
+    private JTextArea symptomsArea;
+    private JTable appointmentTable;
+    private DefaultTableModel appointmentTableModel;
+    
+    // Colors
+    private final Color PRIMARY_COLOR = new Color(41, 128, 185);
+    private final Color SECONDARY_COLOR = new Color(52, 152, 219);
+    private final Color SUCCESS_COLOR = new Color(39, 174, 96);
+    private final Color WARNING_COLOR = new Color(230, 126, 34);
+    private final Color DANGER_COLOR = new Color(231, 76, 60);
+    private final Color LIGHT_GRAY = new Color(236, 240, 241);
+    private final Color DARK_GRAY = new Color(52, 73, 94);
+    
+    public DoctorAppointmentSystem() {
+        initializeData();
+        loadData();
+        setupAdvancedUI();
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setSize(1200, 800);
+        setLocationRelativeTo(null);
+        setTitle("Advanced Doctor Appointment Management System");
+        setIconImage(createAppIcon());
+        
+        // Add shutdown hook to save data when application closes
+        Runtime.getRuntime().addShutdownHook(new Thread(this::saveData));
+        
+        // Also save data when window is closed
+        addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosing(java.awt.event.WindowEvent windowEvent) {
+                saveData();
+                System.exit(0);
+            }
+        });
+    }
+    
+    private Image createAppIcon() {
+        BufferedImage icon = new BufferedImage(32, 32, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g2d = icon.createGraphics();
+        g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g2d.setColor(PRIMARY_COLOR);
+        g2d.fillRect(0, 0, 32, 32);
+        g2d.setColor(Color.WHITE);
+        g2d.fillOval(8, 8, 16, 16);
+        g2d.setColor(PRIMARY_COLOR);
+        g2d.fillRect(14, 12, 4, 8);
+        g2d.fillRect(12, 16, 8, 2);
+        g2d.dispose();
+        return icon;
+    }
+    
+    private void initializeData() {
+        doctors = new ArrayList<>();
+        appointments = new ArrayList<>();
+        users = new ArrayList<>();
+        
+        // Sample doctors with enhanced details
+        doctors.add(new Doctor("Dr. Sarah Smith", "Cardiology", "Heart Specialist", "9:00 AM - 5:00 PM", 
+                              "15 years experience", "MBBS, MD Cardiology"));
+        doctors.add(new Doctor("Dr. Michael Johnson", "Dermatology", "Skin & Hair Specialist", "10:00 AM - 6:00 PM", 
+                              "12 years experience", "MBBS, MD Dermatology"));
+        doctors.add(new Doctor("Dr. Emily Williams", "Neurology", "Brain & Nerve Specialist", "8:00 AM - 4:00 PM", 
+                              "18 years experience", "MBBS, DM Neurology"));
+        doctors.add(new Doctor("Dr. James Brown", "Orthopedics", "Bone & Joint Specialist", "11:00 AM - 7:00 PM", 
+                              "20 years experience", "MBBS, MS Orthopedics"));
+        doctors.add(new Doctor("Dr. Lisa Davis", "Pediatrics", "Child Specialist", "9:00 AM - 5:00 PM", 
+                              "10 years experience", "MBBS, MD Pediatrics"));
+        
+        // Sample users with hashed passwords
+        users.add(new User("John", "Doe", "john@email.com", hashPassword("password123"), 
+                          "123-456-7890", "Male", "30"));
+        users.add(new User("Jane", "Smith", "jane@email.com", hashPassword("password456"), 
+                          "987-654-3210", "Female", "25"));
+    }
+    
+    private String hashPassword(String password) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] hash = md.digest(password.getBytes());
+            StringBuilder hexString = new StringBuilder();
+            for (byte b : hash) {
+                String hex = Integer.toHexString(0xff & b);
+                if (hex.length() == 1) hexString.append('0');
+                hexString.append(hex);
+            }
+            return hexString.toString();
+        } catch (NoSuchAlgorithmException e) {
+            return password; // Fallback
+        }
+    }
+    
+    private void setupAdvancedUI() {
+        cardLayout = new CardLayout();
+        mainPanel = new JPanel(cardLayout);
+        
+        // Create screens with advanced UI
+        mainPanel.add(createAdvancedWelcomeScreen(), "WELCOME");
+        mainPanel.add(createAdvancedLoginScreen(), "LOGIN");
+        mainPanel.add(createAdvancedRegisterScreen(), "REGISTER");
+        mainPanel.add(createAdvancedDashboardScreen(), "DASHBOARD");
+        mainPanel.add(createAdvancedBookingScreen(), "BOOKING");
+        mainPanel.add(createAdvancedAppointmentsScreen(), "APPOINTMENTS");
+        mainPanel.add(createDoctorsScreen(), "DOCTORS");
+        mainPanel.add(createAISymptomCheckerScreen(), "SYMPTOM_CHECKER");
+        
+        add(mainPanel);
+        cardLayout.show(mainPanel, "WELCOME");
+    }
+    
+    private JPanel createAdvancedWelcomeScreen() {
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.setBackground(new Color(248, 249, 250));
+        
+        // Enhanced header with animated gradient
+        JPanel headerPanel = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2d = (Graphics2D) g;
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                
+                // Multi-color gradient
+                Color[] colors = {PRIMARY_COLOR, SECONDARY_COLOR, new Color(46, 204, 113), new Color(155, 89, 182)};
+                float[] fractions = {0.0f, 0.33f, 0.66f, 1.0f};
+                LinearGradientPaint gradient = new LinearGradientPaint(0, 0, getWidth(), getHeight(), fractions, colors);
+                g2d.setPaint(gradient);
+                g2d.fillRect(0, 0, getWidth(), getHeight());
+                
+                // Add subtle pattern overlay
+                g2d.setColor(new Color(255, 255, 255, 20));
+                for (int i = 0; i < getWidth(); i += 40) {
+                    for (int j = 0; j < getHeight(); j += 40) {
+                        g2d.fillOval(i, j, 3, 3);
+                    }
+                }
+            }
+        };
+        headerPanel.setPreferredSize(new Dimension(0, 180));
+        headerPanel.setLayout(new BorderLayout());
+        
+        // Enhanced title with shadow effect
+        JPanel titlePanel = new JPanel(new BorderLayout());
+        titlePanel.setOpaque(false);
+        
+        JLabel mainTitle = new JLabel("🏥 HealthCare Pro");
+        mainTitle.setFont(new Font("Segoe UI", Font.BOLD, 42));
+        mainTitle.setForeground(Color.WHITE);
+        mainTitle.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        JLabel subtitle = new JLabel("Advanced Doctor Appointment Management System");
+        subtitle.setFont(new Font("Segoe UI", Font.PLAIN, 16));
+        subtitle.setForeground(new Color(255, 255, 255, 200));
+        subtitle.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        JLabel tagline = new JLabel("Your Health, Our Priority - Book Appointments Seamlessly");
+        tagline.setFont(new Font("Segoe UI", Font.ITALIC, 14));
+        tagline.setForeground(new Color(255, 255, 255, 180));
+        tagline.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        titlePanel.add(mainTitle, BorderLayout.NORTH);
+        titlePanel.add(subtitle, BorderLayout.CENTER);
+        titlePanel.add(tagline, BorderLayout.SOUTH);
+        titlePanel.setBorder(BorderFactory.createEmptyBorder(40, 0, 40, 0));
+        
+        headerPanel.add(titlePanel, BorderLayout.CENTER);
+        
+        // Enhanced main content
+        JPanel contentPanel = new JPanel(new GridBagLayout());
+        contentPanel.setBackground(new Color(248, 249, 250));
+        contentPanel.setBorder(BorderFactory.createEmptyBorder(50, 50, 50, 50));
+        GridBagConstraints gbc = new GridBagConstraints();
+        
+        // Enhanced welcome message card
+        JPanel welcomeCard = createEnhancedWelcomeCard();
+        gbc.gridx = 0; gbc.gridy = 0; gbc.gridwidth = 2;
+        gbc.insets = new Insets(0, 0, 40, 0); gbc.fill = GridBagConstraints.HORIZONTAL;
+        contentPanel.add(welcomeCard, gbc);
+        
+        // Enhanced action buttons with hover animations
+        JPanel buttonPanel = new JPanel(new GridLayout(1, 2, 30, 0));
+        buttonPanel.setBackground(new Color(248, 249, 250));
+        
+        JButton loginBtn = createEnhancedActionButton("🚀 Sign In", "Access your account", PRIMARY_COLOR);
+        loginBtn.addActionListener(e -> cardLayout.show(mainPanel, "LOGIN"));
+        
+        JButton registerBtn = createEnhancedActionButton("✨ Get Started", "Create new account", SUCCESS_COLOR);
+        registerBtn.addActionListener(e -> cardLayout.show(mainPanel, "REGISTER"));
+        
+        buttonPanel.add(loginBtn);
+        buttonPanel.add(registerBtn);
+        
+        gbc.gridy = 1; gbc.insets = new Insets(0, 0, 50, 0);
+        contentPanel.add(buttonPanel, gbc);
+        
+        // Enhanced features section
+        JPanel featuresPanel = createEnhancedFeaturesPanel();
+        gbc.gridy = 2; gbc.insets = new Insets(0, 0, 30, 0);
+        contentPanel.add(featuresPanel, gbc);
+        
+        // Statistics section
+        JPanel statsPanel = createWelcomeStatsPanel();
+        gbc.gridy = 3; gbc.insets = new Insets(30, 0, 0, 0);
+        contentPanel.add(statsPanel, gbc);
+        contentPanel.add(featuresPanel, gbc);
+        
+        panel.add(headerPanel, BorderLayout.NORTH);
+        panel.add(contentPanel, BorderLayout.CENTER);
+        
+        return panel;
+    }
+    
+    private JPanel createEnhancedWelcomeCard() {
+        JPanel card = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2d = (Graphics2D) g;
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                
+                // Subtle gradient background
+                GradientPaint gradient = new GradientPaint(0, 0, Color.WHITE, 0, getHeight(), new Color(250, 251, 252));
+                g2d.setPaint(gradient);
+                g2d.fillRoundRect(0, 0, getWidth(), getHeight(), 20, 20);
+                
+                // Subtle border
+                g2d.setColor(new Color(220, 220, 220));
+                g2d.setStroke(new BasicStroke(1));
+                g2d.drawRoundRect(0, 0, getWidth()-1, getHeight()-1, 20, 20);
+            }
+        };
+        card.setLayout(new BorderLayout());
+        card.setOpaque(false);
+        card.setBorder(BorderFactory.createEmptyBorder(40, 40, 40, 40));
+        
+        JLabel titleLabel = new JLabel("Welcome to the Future of Healthcare");
+        titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 28));
+        titleLabel.setForeground(new Color(44, 62, 80));
+        titleLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        JLabel descLabel = new JLabel("<html><center>Experience seamless healthcare management with our advanced appointment system.<br>Connect with top medical professionals, manage your health records, and take control of your wellness journey.</center></html>");
+        descLabel.setFont(new Font("Segoe UI", Font.PLAIN, 16));
+        descLabel.setForeground(new Color(108, 117, 125));
+        descLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        descLabel.setBorder(BorderFactory.createEmptyBorder(20, 0, 0, 0));
+        
+        card.add(titleLabel, BorderLayout.NORTH);
+        card.add(descLabel, BorderLayout.CENTER);
+        
+        return card;
+    }
+    
+    private JButton createEnhancedActionButton(String text, String description, Color color) {
+        JButton button = new JButton() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2d = (Graphics2D) g;
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                
+                // Button background with gradient
+                GradientPaint gradient = new GradientPaint(0, 0, color, 0, getHeight(), color.darker());
+                g2d.setPaint(gradient);
+                g2d.fillRoundRect(0, 0, getWidth(), getHeight(), 15, 15);
+                
+                // Subtle shadow effect
+                g2d.setColor(new Color(0, 0, 0, 30));
+                g2d.fillRoundRect(2, 2, getWidth()-2, getHeight()-2, 15, 15);
+                
+                super.paintComponent(g);
+            }
+        };
+        
+        button.setLayout(new BorderLayout());
+        button.setOpaque(false);
+        button.setBorder(BorderFactory.createEmptyBorder(25, 30, 25, 30));
+        button.setFocusPainted(false);
+        button.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        
+        JLabel titleLabel = new JLabel(text);
+        titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 18));
+        titleLabel.setForeground(Color.WHITE);
+        titleLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        JLabel descLabel = new JLabel(description);
+        descLabel.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        descLabel.setForeground(new Color(255, 255, 255, 200));
+        descLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        button.add(titleLabel, BorderLayout.CENTER);
+        button.add(descLabel, BorderLayout.SOUTH);
+        
+        // Enhanced hover effect
+        button.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseEntered(MouseEvent e) {
+                button.setBackground(color.brighter());
+                titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 19));
+            }
+            
+            @Override
+            public void mouseExited(MouseEvent e) {
+                button.setBackground(color);
+                titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 18));
+            }
+        });
+        
+        return button;
+    }
+    
+    private JPanel createEnhancedFeaturesPanel() {
+        JPanel panel = new JPanel(new GridLayout(1, 4, 20, 0));
+        panel.setBackground(new Color(248, 249, 250));
+        
+        panel.add(createEnhancedFeatureCard("🏥", "Expert Doctors", "Board-certified specialists", new Color(52, 152, 219)));
+        panel.add(createEnhancedFeatureCard("⚡", "Instant Booking", "Real-time appointments", new Color(46, 204, 113)));
+        panel.add(createEnhancedFeatureCard("🔒", "Secure Records", "HIPAA compliant system", new Color(155, 89, 182)));
+        panel.add(createEnhancedFeatureCard("📱", "24/7 Access", "Anytime, anywhere", new Color(230, 126, 34)));
+        
+        return panel;
+    }
+    
+    private JPanel createEnhancedFeatureCard(String icon, String title, String description, Color accentColor) {
+        JPanel card = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2d = (Graphics2D) g;
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                
+                // Card background
+                g2d.setColor(Color.WHITE);
+                g2d.fillRoundRect(0, 0, getWidth(), getHeight(), 15, 15);
+                
+                // Accent border
+                g2d.setColor(accentColor);
+                g2d.setStroke(new BasicStroke(3));
+                g2d.drawRoundRect(0, 0, getWidth()-1, getHeight()-1, 15, 15);
+                
+                // Top accent bar
+                g2d.fillRoundRect(0, 0, getWidth(), 5, 15, 15);
+            }
+        };
+        card.setLayout(new BorderLayout());
+        card.setOpaque(false);
+        card.setBorder(BorderFactory.createEmptyBorder(25, 20, 25, 20));
+        
+        JLabel iconLabel = new JLabel(icon);
+        iconLabel.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 36));
+        iconLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        JLabel titleLabel = new JLabel(title);
+        titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 16));
+        titleLabel.setForeground(new Color(44, 62, 80));
+        titleLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        JLabel descLabel = new JLabel("<html><center>" + description + "</center></html>");
+        descLabel.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        descLabel.setForeground(new Color(108, 117, 125));
+        descLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        JPanel textPanel = new JPanel(new BorderLayout());
+        textPanel.setOpaque(false);
+        textPanel.add(titleLabel, BorderLayout.NORTH);
+        textPanel.add(descLabel, BorderLayout.CENTER);
+        
+        card.add(iconLabel, BorderLayout.NORTH);
+        card.add(textPanel, BorderLayout.CENTER);
+        
+        return card;
+    }
+    
+    private JPanel createWelcomeStatsPanel() {
+        JPanel panel = new JPanel(new GridLayout(1, 3, 30, 0));
+        panel.setBackground(new Color(248, 249, 250));
+        
+        panel.add(createWelcomeStatCard("500+", "Happy Patients", SUCCESS_COLOR));
+        panel.add(createWelcomeStatCard("50+", "Expert Doctors", PRIMARY_COLOR));
+        panel.add(createWelcomeStatCard("24/7", "Support Available", WARNING_COLOR));
+        
+        return panel;
+    }
+    
+    private JPanel createWelcomeStatCard(String number, String label, Color color) {
+        JPanel card = new JPanel(new BorderLayout());
+        card.setBackground(Color.WHITE);
+        card.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(220, 220, 220), 1, true),
+            BorderFactory.createEmptyBorder(20, 20, 20, 20)));
+        
+        JLabel numberLabel = new JLabel(number);
+        numberLabel.setFont(new Font("Segoe UI", Font.BOLD, 32));
+        numberLabel.setForeground(color);
+        numberLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        JLabel labelLabel = new JLabel(label);
+        labelLabel.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        labelLabel.setForeground(new Color(108, 117, 125));
+        labelLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        card.add(numberLabel, BorderLayout.CENTER);
+        card.add(labelLabel, BorderLayout.SOUTH);
+        
+        return card;
+    }
+    
+    private JPanel createWelcomeCard() {
+        JPanel card = new JPanel(new BorderLayout());
+        card.setBackground(Color.WHITE);
+        card.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(220, 220, 220), 1, true),
+            BorderFactory.createEmptyBorder(30, 30, 30, 30)));
+        
+        JLabel titleLabel = new JLabel("Welcome to Healthcare Excellence");
+        titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 24));
+        titleLabel.setForeground(DARK_GRAY);
+        titleLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        JLabel descLabel = new JLabel("<html><center>Book appointments with top doctors, manage your health records,<br>and get the best medical care at your convenience.</center></html>");
+        descLabel.setFont(new Font("Segoe UI", Font.PLAIN, 16));
+        descLabel.setForeground(DARK_GRAY);
+        descLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        card.add(titleLabel, BorderLayout.NORTH);
+        card.add(descLabel, BorderLayout.CENTER);
+        
+        return card;
+    }
+    
+    private JPanel createFeaturesPanel() {
+        JPanel panel = new JPanel(new GridLayout(1, 3, 20, 0));
+        panel.setBackground(LIGHT_GRAY);
+        
+        panel.add(createFeatureCard("🏥", "Expert Doctors", "Certified specialists across multiple medical fields"));
+        panel.add(createFeatureCard("📅", "Easy Booking", "Simple and quick appointment scheduling system"));
+        panel.add(createFeatureCard("💊", "Health Records", "Secure digital health record management"));
+        
+        return panel;
+    }
+    
+    private JPanel createFeatureCard(String icon, String title, String description) {
+        JPanel card = new JPanel(new BorderLayout());
+        card.setBackground(Color.WHITE);
+        card.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(220, 220, 220), 1, true),
+            BorderFactory.createEmptyBorder(20, 15, 20, 15)));
+        
+        JLabel iconLabel = new JLabel(icon);
+        iconLabel.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 32));
+        iconLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        JLabel titleLabel = new JLabel(title);
+        titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 16));
+        titleLabel.setForeground(DARK_GRAY);
+        titleLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        JLabel descLabel = new JLabel("<html><center>" + description + "</center></html>");
+        descLabel.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        descLabel.setForeground(DARK_GRAY);
+        descLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        JPanel textPanel = new JPanel(new BorderLayout());
+        textPanel.setBackground(Color.WHITE);
+        textPanel.add(titleLabel, BorderLayout.NORTH);
+        textPanel.add(descLabel, BorderLayout.CENTER);
+        
+        card.add(iconLabel, BorderLayout.NORTH);
+        card.add(textPanel, BorderLayout.CENTER);
+        
+        return card;
+    }
+    
+    private JPanel createAdvancedLoginScreen() {
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.setBackground(new Color(248, 249, 250));
+        
+        // Ultra-modern header with animated gradient
+        JPanel headerPanel = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2d = (Graphics2D) g;
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                
+                // Dynamic gradient with multiple colors
+                Color[] colors = {new Color(74, 144, 226), new Color(80, 227, 194), new Color(255, 107, 107)};
+                float[] fractions = {0.0f, 0.5f, 1.0f};
+                LinearGradientPaint gradient = new LinearGradientPaint(0, 0, getWidth(), getHeight(), fractions, colors);
+                g2d.setPaint(gradient);
+                g2d.fillRect(0, 0, getWidth(), getHeight());
+                
+                // Animated circles overlay
+                g2d.setColor(new Color(255, 255, 255, 30));
+                for (int i = 0; i < 5; i++) {
+                    int x = (int) (Math.sin(System.currentTimeMillis() * 0.001 + i) * 50) + getWidth()/2;
+                    int y = (int) (Math.cos(System.currentTimeMillis() * 0.001 + i) * 30) + getHeight()/2;
+                    g2d.fillOval(x, y, 20, 20);
+                }
+            }
+        };
+        headerPanel.setPreferredSize(new Dimension(0, 140));
+        headerPanel.setLayout(new BorderLayout());
+        
+        // Enhanced title section
+        JPanel titleSection = new JPanel(new BorderLayout());
+        titleSection.setOpaque(false);
+        
+        JLabel mainTitle = new JLabel("🔐 Secure Login");
+        mainTitle.setFont(new Font("Segoe UI", Font.BOLD, 36));
+        mainTitle.setForeground(Color.WHITE);
+        mainTitle.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        JLabel subtitle = new JLabel("Access Your Healthcare Dashboard");
+        subtitle.setFont(new Font("Segoe UI", Font.PLAIN, 16));
+        subtitle.setForeground(new Color(255, 255, 255, 200));
+        subtitle.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        titleSection.add(mainTitle, BorderLayout.CENTER);
+        titleSection.add(subtitle, BorderLayout.SOUTH);
+        titleSection.setBorder(BorderFactory.createEmptyBorder(30, 0, 30, 0));
+        
+        headerPanel.add(titleSection, BorderLayout.CENTER);
+        
+        // Ultra-modern main content
+        JPanel contentPanel = new JPanel(new GridBagLayout());
+        contentPanel.setBackground(new Color(248, 249, 250));
+        contentPanel.setBorder(BorderFactory.createEmptyBorder(50, 50, 50, 50));
+        GridBagConstraints gbc = new GridBagConstraints();
+        
+        // Enhanced login form card with glassmorphism effect
+        JPanel formCard = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2d = (Graphics2D) g;
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                
+                // Glassmorphism background
+                g2d.setColor(new Color(255, 255, 255, 240));
+                g2d.fillRoundRect(0, 0, getWidth(), getHeight(), 25, 25);
+                
+                // Subtle border
+                g2d.setColor(new Color(255, 255, 255, 100));
+                g2d.setStroke(new BasicStroke(2));
+                g2d.drawRoundRect(1, 1, getWidth()-2, getHeight()-2, 25, 25);
+                
+                // Shadow effect
+                g2d.setColor(new Color(0, 0, 0, 20));
+                g2d.fillRoundRect(5, 5, getWidth()-5, getHeight()-5, 25, 25);
+            }
+        };
+        formCard.setLayout(new GridBagLayout());
+        formCard.setOpaque(false);
+        formCard.setBorder(BorderFactory.createEmptyBorder(50, 50, 50, 50));
+        
+        GridBagConstraints formGbc = new GridBagConstraints();
+        
+        // Enhanced welcome message
+        JLabel welcomeLabel = new JLabel("Welcome Back!");
+        welcomeLabel.setFont(new Font("Segoe UI", Font.BOLD, 28));
+        welcomeLabel.setForeground(new Color(44, 62, 80));
+        welcomeLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        formGbc.gridx = 0; formGbc.gridy = 0; formGbc.gridwidth = 2;
+        formGbc.insets = new Insets(0, 0, 10, 0); formGbc.fill = GridBagConstraints.HORIZONTAL;
+        formCard.add(welcomeLabel, formGbc);
+        
+        JLabel subtitleLabel = new JLabel("Sign in to continue to your account");
+        subtitleLabel.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        subtitleLabel.setForeground(new Color(108, 117, 125));
+        subtitleLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        formGbc.gridy = 1; formGbc.insets = new Insets(0, 0, 40, 0);
+        formCard.add(subtitleLabel, formGbc);
+        
+        // Enhanced email field with floating label effect
+        JPanel emailPanel = createFloatingLabelField("Email Address", "📧");
+        loginEmailField = (JTextField) emailPanel.getComponent(1);
+        formGbc.gridy = 2; formGbc.insets = new Insets(0, 0, 25, 0);
+        formCard.add(emailPanel, formGbc);
+        
+        // Enhanced password field with show/hide toggle
+        JPanel passwordPanel = createFloatingPasswordField("Password", "🔒");
+        JPanel fieldPanel = (JPanel) passwordPanel.getComponent(1);
+        loginPasswordField = (JPasswordField) fieldPanel.getComponent(0);
+        formGbc.gridy = 3; formGbc.insets = new Insets(0, 0, 30, 0);
+        formCard.add(passwordPanel, formGbc);
+        
+        // Enhanced options panel
+        JPanel optionsPanel = new JPanel(new BorderLayout());
+        optionsPanel.setOpaque(false);
+        
+        JCheckBox rememberMe = new JCheckBox("Remember me");
+        rememberMe.setOpaque(false);
+        rememberMe.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        rememberMe.setForeground(new Color(108, 117, 125));
+        
+        JLabel forgotPassword = new JLabel("<html><u>Forgot Password?</u></html>");
+        forgotPassword.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        forgotPassword.setForeground(PRIMARY_COLOR);
+        forgotPassword.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        
+        optionsPanel.add(rememberMe, BorderLayout.WEST);
+        optionsPanel.add(forgotPassword, BorderLayout.EAST);
+        
+        formGbc.gridy = 4; formGbc.insets = new Insets(0, 0, 30, 0);
+        formCard.add(optionsPanel, formGbc);
+        
+        // Ultra-modern login button
+        JButton loginBtn = createUltraModernButton("🚀 Sign In", PRIMARY_COLOR);
+        loginBtn.addActionListener(this::handleAdvancedLogin);
+        formGbc.gridy = 5; formGbc.insets = new Insets(0, 0, 30, 0);
+        formCard.add(loginBtn, formGbc);
+        
+        // Social login divider
+        JPanel dividerPanel = new JPanel(new BorderLayout());
+        dividerPanel.setOpaque(false);
+        
+        JSeparator leftSep = new JSeparator();
+        JSeparator rightSep = new JSeparator();
+        JLabel orLabel = new JLabel(" OR ");
+        orLabel.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        orLabel.setForeground(new Color(108, 117, 125));
+        orLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        dividerPanel.add(leftSep, BorderLayout.WEST);
+        dividerPanel.add(orLabel, BorderLayout.CENTER);
+        dividerPanel.add(rightSep, BorderLayout.EAST);
+        
+        formGbc.gridy = 6; formGbc.insets = new Insets(0, 0, 25, 0);
+        formCard.add(dividerPanel, formGbc);
+        
+        // Enhanced register link
+        JPanel registerPanel = new JPanel(new FlowLayout());
+        registerPanel.setOpaque(false);
+        
+        JLabel noAccountLabel = new JLabel("Don't have an account? ");
+        noAccountLabel.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        noAccountLabel.setForeground(new Color(108, 117, 125));
+        
+        JLabel registerLink = new JLabel("<html><u>Create Account</u></html>");
+        registerLink.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        registerLink.setForeground(SUCCESS_COLOR);
+        registerLink.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        registerLink.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                cardLayout.show(mainPanel, "REGISTER");
+            }
+            @Override
+            public void mouseEntered(MouseEvent e) {
+                registerLink.setForeground(SUCCESS_COLOR.brighter());
+            }
+            @Override
+            public void mouseExited(MouseEvent e) {
+                registerLink.setForeground(SUCCESS_COLOR);
+            }
+        });
+        
+        registerPanel.add(noAccountLabel);
+        registerPanel.add(registerLink);
+        
+        formGbc.gridy = 7; formGbc.insets = new Insets(0, 0, 0, 0);
+        formCard.add(registerPanel, formGbc);
+        
+        // Back button with modern styling
+        JButton backBtn = createUltraModernButton("← Back to Home", DARK_GRAY);
+        backBtn.addActionListener(e -> cardLayout.show(mainPanel, "WELCOME"));
+        
+        gbc.gridx = 0; gbc.gridy = 0; gbc.anchor = GridBagConstraints.CENTER;
+        contentPanel.add(formCard, gbc);
+        
+        gbc.gridy = 1; gbc.insets = new Insets(30, 0, 0, 0);
+        contentPanel.add(backBtn, gbc);
+        loginPasswordField.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(220, 220, 220), 1),
+            BorderFactory.createEmptyBorder(12, 15, 12, 15)));
+        formGbc.gridy = 4; formGbc.insets = new Insets(0, 0, 25, 0);
+
+        
+        panel.add(headerPanel, BorderLayout.NORTH);
+        panel.add(contentPanel, BorderLayout.CENTER);
+        
+        return panel;
+    }
+    
+    private JPanel createFloatingLabelField(String labelText, String icon) {
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.setOpaque(false);
+        
+        JLabel iconLabel = new JLabel(icon + " " + labelText);
+        iconLabel.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        iconLabel.setForeground(new Color(108, 117, 125));
+        iconLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 8, 0));
+        
+        JTextField textField = new JTextField() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2d = (Graphics2D) g;
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                
+                // Modern field background
+                g2d.setColor(new Color(248, 249, 250));
+                g2d.fillRoundRect(0, 0, getWidth(), getHeight(), 12, 12);
+                
+                // Border effect
+                if (hasFocus()) {
+                    g2d.setColor(PRIMARY_COLOR);
+                    g2d.setStroke(new BasicStroke(2));
+                } else {
+                    g2d.setColor(new Color(220, 220, 220));
+                    g2d.setStroke(new BasicStroke(1));
+                }
+                g2d.drawRoundRect(0, 0, getWidth()-1, getHeight()-1, 12, 12);
+                
+                super.paintComponent(g);
+            }
+        };
+        textField.setFont(new Font("Segoe UI", Font.PLAIN, 16));
+        textField.setBorder(BorderFactory.createEmptyBorder(15, 20, 15, 20));
+        textField.setOpaque(false);
+        
+        panel.add(iconLabel, BorderLayout.NORTH);
+        panel.add(textField, BorderLayout.CENTER);
+        
+        return panel;
+    }
+    
+    private JPanel createFloatingPasswordField(String labelText, String icon) {
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.setOpaque(false);
+        
+        JLabel iconLabel = new JLabel(icon + " " + labelText);
+        iconLabel.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        iconLabel.setForeground(new Color(108, 117, 125));
+        iconLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 8, 0));
+        
+        JPanel fieldPanel = new JPanel(new BorderLayout());
+        fieldPanel.setOpaque(false);
+        
+        JPasswordField passwordField = new JPasswordField() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2d = (Graphics2D) g;
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                
+                // Modern field background
+                g2d.setColor(new Color(248, 249, 250));
+                g2d.fillRoundRect(0, 0, getWidth(), getHeight(), 12, 12);
+                
+                // Border effect
+                if (hasFocus()) {
+                    g2d.setColor(PRIMARY_COLOR);
+                    g2d.setStroke(new BasicStroke(2));
+                } else {
+                    g2d.setColor(new Color(220, 220, 220));
+                    g2d.setStroke(new BasicStroke(1));
+                }
+                g2d.drawRoundRect(0, 0, getWidth()-1, getHeight()-1, 12, 12);
+                
+                super.paintComponent(g);
+            }
+        };
+        passwordField.setFont(new Font("Segoe UI", Font.PLAIN, 16));
+        passwordField.setBorder(BorderFactory.createEmptyBorder(15, 20, 15, 50));
+        passwordField.setOpaque(false);
+        
+        // Show/Hide password toggle
+        JButton toggleBtn = new JButton("👁");
+        toggleBtn.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 14));
+        toggleBtn.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 10));
+        toggleBtn.setOpaque(false);
+        toggleBtn.setContentAreaFilled(false);
+        toggleBtn.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        toggleBtn.addActionListener(e -> {
+            if (passwordField.getEchoChar() == 0) {
+                passwordField.setEchoChar('•');
+                toggleBtn.setText("👁");
+            } else {
+                passwordField.setEchoChar((char) 0);
+                toggleBtn.setText("🙈");
+            }
+        });
+        
+        fieldPanel.add(passwordField, BorderLayout.CENTER);
+        fieldPanel.add(toggleBtn, BorderLayout.EAST);
+        
+        panel.add(iconLabel, BorderLayout.NORTH);
+        panel.add(fieldPanel, BorderLayout.CENTER);
+        
+        return panel;
+    }
+    
+    private JButton createUltraModernButton(String text, Color color) {
+        JButton button = new JButton(text) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2d = (Graphics2D) g;
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                
+                // Modern button background with gradient
+                GradientPaint gradient = new GradientPaint(0, 0, color, 0, getHeight(), color.darker());
+                g2d.setPaint(gradient);
+                g2d.fillRoundRect(0, 0, getWidth(), getHeight(), 15, 15);
+                
+                // Subtle shadow
+                g2d.setColor(new Color(0, 0, 0, 30));
+                g2d.fillRoundRect(2, 2, getWidth()-2, getHeight()-2, 15, 15);
+                
+                super.paintComponent(g);
+            }
+        };
+        
+        button.setFont(new Font("Segoe UI", Font.BOLD, 16));
+        button.setForeground(Color.WHITE);
+        button.setBorder(BorderFactory.createEmptyBorder(18, 30, 18, 30));
+        button.setOpaque(false);
+        button.setContentAreaFilled(false);
+        button.setFocusPainted(false);
+        button.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        
+        // Enhanced hover animation
+        button.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseEntered(MouseEvent e) {
+                button.setFont(new Font("Segoe UI", Font.BOLD, 17));
+            }
+            
+            @Override
+            public void mouseExited(MouseEvent e) {
+                button.setFont(new Font("Segoe UI", Font.BOLD, 16));
+            }
+        });
+        
+        return button;
+    }
+    
+    private JPanel createAdvancedRegisterScreen() {
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.setBackground(LIGHT_GRAY);
+        
+        // Header
+        JPanel headerPanel = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2d = (Graphics2D) g;
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                GradientPaint gradient = new GradientPaint(0, 0, SUCCESS_COLOR, 0, getHeight(), new Color(46, 204, 113));
+                g2d.setPaint(gradient);
+                g2d.fillRect(0, 0, getWidth(), getHeight());
+            }
+        };
+        headerPanel.setPreferredSize(new Dimension(0, 100));
+        headerPanel.setLayout(new BorderLayout());
+        
+        JLabel titleLabel = new JLabel("📝 Create Your Account");
+        titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 28));
+        titleLabel.setForeground(Color.WHITE);
+        titleLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        titleLabel.setBorder(BorderFactory.createEmptyBorder(25, 0, 25, 0));
+        headerPanel.add(titleLabel, BorderLayout.CENTER);
+        
+        // Scrollable content
+        JPanel contentPanel = new JPanel(new GridBagLayout());
+        contentPanel.setBackground(LIGHT_GRAY);
+        contentPanel.setBorder(BorderFactory.createEmptyBorder(30, 30, 30, 30));
+        
+        JScrollPane scrollPane = new JScrollPane(contentPanel);
+        scrollPane.setBorder(null);
+        scrollPane.getVerticalScrollBar().setUnitIncrement(16);
+        
+        GridBagConstraints gbc = new GridBagConstraints();
+        
+        // Registration form card
+        JPanel formCard = new JPanel(new GridBagLayout());
+        formCard.setBackground(Color.WHITE);
+        formCard.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(220, 220, 220), 1, true),
+            BorderFactory.createEmptyBorder(40, 40, 40, 40)));
+        
+        GridBagConstraints formGbc = new GridBagConstraints();
+        
+        // Title
+        JLabel welcomeLabel = new JLabel("Join Our Healthcare Community");
+        welcomeLabel.setFont(new Font("Segoe UI", Font.BOLD, 24));
+        welcomeLabel.setForeground(DARK_GRAY);
+        welcomeLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        formGbc.gridx = 0; formGbc.gridy = 0; formGbc.gridwidth = 2;
+        formGbc.insets = new Insets(0, 0, 30, 0); formGbc.fill = GridBagConstraints.HORIZONTAL;
+        formCard.add(welcomeLabel, formGbc);
+        
+        // First Name and Last Name
+        JPanel namePanel = new JPanel(new GridLayout(1, 2, 15, 0));
+        namePanel.setBackground(Color.WHITE);
+        
+        JPanel firstNameContainer = new JPanel(new BorderLayout());
+        firstNameContainer.setBackground(Color.WHITE);
+        JLabel firstNameLabel = new JLabel("👤 First Name:");
+        firstNameLabel.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        firstNameLabel.setForeground(DARK_GRAY);
+        regFirstNameField = new JTextField();
+        regFirstNameField.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        regFirstNameField.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(220, 220, 220), 1),
+            BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+        firstNameContainer.add(firstNameLabel, BorderLayout.NORTH);
+        firstNameContainer.add(regFirstNameField, BorderLayout.CENTER);
+        
+        JPanel lastNameContainer = new JPanel(new BorderLayout());
+        lastNameContainer.setBackground(Color.WHITE);
+        JLabel lastNameLabel = new JLabel("👤 Last Name:");
+        lastNameLabel.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        lastNameLabel.setForeground(DARK_GRAY);
+        regLastNameField = new JTextField();
+        regLastNameField.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        regLastNameField.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(220, 220, 220), 1),
+            BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+        lastNameContainer.add(lastNameLabel, BorderLayout.NORTH);
+        lastNameContainer.add(regLastNameField, BorderLayout.CENTER);
+        
+        namePanel.add(firstNameContainer);
+        namePanel.add(lastNameContainer);
+        
+        formGbc.gridy = 1; formGbc.insets = new Insets(0, 0, 20, 0);
+        formCard.add(namePanel, formGbc);
+        
+        // Email
+        JLabel emailLabel = new JLabel("📧 Email Address:");
+        emailLabel.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        emailLabel.setForeground(DARK_GRAY);
+        formGbc.gridy = 2; formGbc.insets = new Insets(0, 0, 5, 0);
+        formCard.add(emailLabel, formGbc);
+        
+        regEmailField = new JTextField();
+        regEmailField.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        regEmailField.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(220, 220, 220), 1),
+            BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+        formGbc.gridy = 3; formGbc.insets = new Insets(0, 0, 20, 0);
+        formCard.add(regEmailField, formGbc);
+        
+        // Phone and Gender
+        JPanel phoneGenderPanel = new JPanel(new GridLayout(1, 2, 15, 0));
+        phoneGenderPanel.setBackground(Color.WHITE);
+        
+        JPanel phoneContainer = new JPanel(new BorderLayout());
+        phoneContainer.setBackground(Color.WHITE);
+        JLabel phoneLabel = new JLabel("📱 Phone Number:");
+        phoneLabel.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        phoneLabel.setForeground(DARK_GRAY);
+        regPhoneField = new JTextField();
+        regPhoneField.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        regPhoneField.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(220, 220, 220), 1),
+            BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+        phoneContainer.add(phoneLabel, BorderLayout.NORTH);
+        phoneContainer.add(regPhoneField, BorderLayout.CENTER);
+        
+        JPanel genderContainer = new JPanel(new BorderLayout());
+        genderContainer.setBackground(Color.WHITE);
+        JLabel genderLabel = new JLabel("⚥ Gender:");
+        genderLabel.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        genderLabel.setForeground(DARK_GRAY);
+        regGenderComboBox = new JComboBox<>(new String[]{"Select Gender", "Male", "Female", "Other"});
+        regGenderComboBox.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        regGenderComboBox.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(220, 220, 220), 1),
+            BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+        genderContainer.add(genderLabel, BorderLayout.NORTH);
+        genderContainer.add(regGenderComboBox, BorderLayout.CENTER);
+        
+        phoneGenderPanel.add(phoneContainer);
+        phoneGenderPanel.add(genderContainer);
+        
+        formGbc.gridy = 4;
+        formCard.add(phoneGenderPanel, formGbc);
+        
+        // Password
+        JLabel passwordLabel = new JLabel("🔒 Password:");
+        passwordLabel.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        passwordLabel.setForeground(DARK_GRAY);
+        formGbc.gridy = 5; formGbc.insets = new Insets(20, 0, 5, 0);
+        formCard.add(passwordLabel, formGbc);
+        
+        regPasswordField = new JPasswordField();
+        regPasswordField.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        regPasswordField.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(220, 220, 220), 1),
+            BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+        formGbc.gridy = 6; formGbc.insets = new Insets(0, 0, 25, 0);
+        formCard.add(regPasswordField, formGbc);
+        
+        // Register button
+        JButton registerBtn = createAdvancedButton("🚀 Create Account", SUCCESS_COLOR);
+        registerBtn.addActionListener(this::handleAdvancedRegister);
+        formGbc.gridy = 7; formGbc.insets = new Insets(0, 0, 20, 0);
+        formCard.add(registerBtn, formGbc);
+        
+        // Login link
+        JPanel loginPanel = new JPanel(new FlowLayout());
+        loginPanel.setBackground(Color.WHITE);
+        JLabel hasAccountLabel = new JLabel("Already have an account? ");
+        hasAccountLabel.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        JLabel loginLink = new JLabel("<html><u>Sign In</u></html>");
+        loginLink.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        loginLink.setForeground(PRIMARY_COLOR);
+        loginLink.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        loginLink.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                cardLayout.show(mainPanel, "LOGIN");
+            }
+        });
+        loginPanel.add(hasAccountLabel);
+        loginPanel.add(loginLink);
+        
+        formGbc.gridy = 8; formGbc.insets = new Insets(0, 0, 0, 0);
+        formCard.add(loginPanel, formGbc);
+        
+        // Back button
+        JButton backBtn = createAdvancedButton("← Back", DARK_GRAY);
+        backBtn.addActionListener(e -> cardLayout.show(mainPanel, "WELCOME"));
+        
+        gbc.gridx = 0; gbc.gridy = 0; gbc.anchor = GridBagConstraints.CENTER;
+        contentPanel.add(formCard, gbc);
+        
+        gbc.gridy = 1; gbc.insets = new Insets(20, 0, 0, 0);
+        contentPanel.add(backBtn, gbc);
+        
+        panel.add(headerPanel, BorderLayout.NORTH);
+        panel.add(scrollPane, BorderLayout.CENTER);
+        
+        return panel;
+    } 
+   
+    private JButton createAdvancedButton(String text, Color color) {
+        JButton button = new JButton(text);
+        button.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        button.setForeground(Color.WHITE);
+        button.setBackground(color);
+        button.setBorder(BorderFactory.createEmptyBorder(15, 25, 15, 25));
+        button.setFocusPainted(false);
+        button.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        
+        // Add hover effect
+        button.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseEntered(MouseEvent e) {
+                button.setBackground(color.brighter());
+            }
+            
+            @Override
+            public void mouseExited(MouseEvent e) {
+                button.setBackground(color);
+            }
+        });
+        
+        return button;
+    }
+    
+    private void handleAdvancedLogin(ActionEvent e) {
+        String email = loginEmailField.getText().trim();
+        String password = new String(loginPasswordField.getPassword());
+        
+        if (email.isEmpty()) {
+            showErrorDialog("Please enter your email address");
+            return;
+        }
+        
+        if (password.isEmpty()) {
+            showErrorDialog("Please enter your password");
+            return;
+        }
+        
+        // Check against registered users
+        String hashedPassword = hashPassword(password);
+        User user = users.stream()
+                .filter(u -> u.getEmail().equals(email) && u.getPassword().equals(hashedPassword))
+                .findFirst()
+                .orElse(null);
+        
+        if (user != null) {
+            currentUser = user;
+            showSuccessDialog("Welcome back, " + user.getFirstName() + "!");
+            cardLayout.show(mainPanel, "DASHBOARD");
+            clearLoginFields();
+        } else {
+            // For demo purposes, allow any valid email format
+            if (email.contains("@") && password.length() >= 4) {
+                currentUser = new User("Demo", "User", email, hashedPassword, "123-456-7890", "Not specified", "25");
+                showSuccessDialog("Demo login successful!");
+                cardLayout.show(mainPanel, "DASHBOARD");
+                clearLoginFields();
+            } else {
+                showErrorDialog("Invalid email or password. Please try again.");
+            }
+        }
+    }
+    
+    private void handleAdvancedRegister(ActionEvent e) {
+        String firstName = regFirstNameField.getText().trim();
+        String lastName = regLastNameField.getText().trim();
+        String email = regEmailField.getText().trim();
+        String phone = regPhoneField.getText().trim();
+        String gender = (String) regGenderComboBox.getSelectedItem();
+        String password = new String(regPasswordField.getPassword());
+        
+        // Validation
+        if (firstName.isEmpty()) {
+            showErrorDialog("Please enter your first name");
+            return;
+        }
+        
+        if (lastName.isEmpty()) {
+            showErrorDialog("Please enter your last name");
+            return;
+        }
+        
+        if (email.isEmpty() || !email.contains("@")) {
+            showErrorDialog("Please enter a valid email address");
+            return;
+        }
+        
+        if (phone.isEmpty()) {
+            showErrorDialog("Please enter your phone number");
+            return;
+        }
+        
+        if (gender.equals("Select Gender")) {
+            showErrorDialog("Please select your gender");
+            return;
+        }
+        
+        if (password.length() < 6) {
+            showErrorDialog("Password must be at least 6 characters long");
+            return;
+        }
+        
+        // Check if email already exists
+        boolean emailExists = users.stream().anyMatch(u -> u.getEmail().equals(email));
+        if (emailExists) {
+            showErrorDialog("An account with this email already exists");
+            return;
+        }
+        
+        // Create new user
+        User newUser = new User(firstName, lastName, email, hashPassword(password), phone, gender, "25");
+        users.add(newUser);
+        
+        // Save data after registration
+        saveData();
+        
+        showSuccessDialog("Account created successfully! Please sign in with your credentials.");
+        clearRegisterFields();
+        cardLayout.show(mainPanel, "LOGIN");
+    }
+    
+    private JPanel createAdvancedDashboardScreen() {
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.setBackground(LIGHT_GRAY);
+        
+        // Header with user info
+        JPanel headerPanel = createDashboardHeader();
+        
+        // Main content
+        JPanel contentPanel = new JPanel(new BorderLayout());
+        contentPanel.setBackground(LIGHT_GRAY);
+        contentPanel.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
+        
+        // Stats cards - create refreshable stats panel
+        JPanel statsPanel = createRefreshableStatsPanel();
+        
+        // Store reference to stats panel for refreshing
+        panel.putClientProperty("statsPanel", statsPanel);
+        
+        // Quick actions
+        JPanel actionsPanel = new JPanel(new GridLayout(2, 3, 15, 15));
+        actionsPanel.setBackground(LIGHT_GRAY);
+        actionsPanel.setBorder(BorderFactory.createTitledBorder(
+            BorderFactory.createLineBorder(DARK_GRAY),
+            "Quick Actions",
+            TitledBorder.LEFT,
+            TitledBorder.TOP,
+            new Font("Segoe UI", Font.BOLD, 16),
+            DARK_GRAY));
+        
+        JButton bookBtn = createActionButton("📅 Book Appointment", "Schedule with a doctor", PRIMARY_COLOR);
+        bookBtn.addActionListener(e -> cardLayout.show(mainPanel, "BOOKING"));
+        
+        JButton appointmentsBtn = createActionButton("📋 My Appointments", "View appointment history", SECONDARY_COLOR);
+        appointmentsBtn.addActionListener(e -> {
+            refreshAppointmentTable();
+            cardLayout.show(mainPanel, "APPOINTMENTS");
+        });
+        
+        JButton emergencyBtn = createActionButton("🚨 Emergency", "Emergency contact info", DANGER_COLOR);
+        emergencyBtn.addActionListener(e -> showEmergencyInfo());
+        
+        JButton doctorsBtn = createActionButton("👨‍⚕ View Doctors", "Browse doctor profiles", SUCCESS_COLOR);
+        doctorsBtn.addActionListener(e -> cardLayout.show(mainPanel, "DOCTORS"));
+        
+        JButton helpBtn = createActionButton("❓ Help & Support", "Get help and support", DARK_GRAY);
+        helpBtn.addActionListener(e -> showHelpInfo());
+        
+        JButton profileBtn = createActionButton("  My Ptrofile", "Update personal information", WARNING_COLOR);
+        profileBtn.addActionListener(e -> showProfileInfo());
+        
+        JButton logoutBtn = createActionButton("🚪 Logout", "Sign out of your account", new Color(128, 128, 128));
+        logoutBtn.addActionListener(e -> {
+            currentUser = null;
+            cardLayout.show(mainPanel, "WELCOME");
+        });
+        
+        JButton saveBtn = createActionButton("💾 Save Data", "Backup your data", new Color(52, 152, 219));
+        saveBtn.addActionListener(e -> {
+            saveData();
+            showSuccessDialog("Data saved successfully!");
+        });
+        
+        JButton symptomCheckerBtn = createActionButton("🤖 AI Symptom Checker", "Smart health analysis", new Color(142, 68, 173));
+        symptomCheckerBtn.addActionListener(e -> cardLayout.show(mainPanel, "SYMPTOM_CHECKER"));
+        
+        actionsPanel.add(bookBtn);
+        actionsPanel.add(appointmentsBtn);
+        actionsPanel.add(symptomCheckerBtn);
+        actionsPanel.add(doctorsBtn);
+        actionsPanel.add(emergencyBtn);
+        actionsPanel.add(saveBtn);
+        
+        // Create a combined panel for stats and doctors preview
+        JPanel topPanel = new JPanel(new BorderLayout());
+        topPanel.setBackground(LIGHT_GRAY);
+        topPanel.add(statsPanel, BorderLayout.NORTH);
+        topPanel.add(createDoctorsPreviewPanel(), BorderLayout.CENTER);
+        
+        contentPanel.add(topPanel, BorderLayout.NORTH);
+        contentPanel.add(actionsPanel, BorderLayout.CENTER);
+        
+        panel.add(headerPanel, BorderLayout.NORTH);
+        panel.add(contentPanel, BorderLayout.CENTER);
+        
+        return panel;
+    }
+    
+    private JPanel createDashboardHeader() {
+        JPanel headerPanel = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2d = (Graphics2D) g;
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                GradientPaint gradient = new GradientPaint(0, 0, PRIMARY_COLOR, 0, getHeight(), SECONDARY_COLOR);
+                g2d.setPaint(gradient);
+                g2d.fillRect(0, 0, getWidth(), getHeight());
+            }
+        };
+        headerPanel.setPreferredSize(new Dimension(0, 120));
+        headerPanel.setLayout(new BorderLayout());
+        headerPanel.setBorder(BorderFactory.createEmptyBorder(20, 30, 20, 30));
+        
+        // Welcome message
+        JPanel welcomePanel = new JPanel(new BorderLayout());
+        welcomePanel.setOpaque(false);
+        
+        JLabel welcomeUserLabel = new JLabel("Welcome back, " + (currentUser != null ? currentUser.getFirstName() : "User") + "!");
+        welcomeUserLabel.setFont(new Font("Segoe UI", Font.BOLD, 24));
+        welcomeUserLabel.setForeground(Color.WHITE);
+        
+        JLabel dateLabel = new JLabel("Today is " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("EEEE, MMMM dd, yyyy")));
+        dateLabel.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        dateLabel.setForeground(Color.WHITE);
+        
+        welcomePanel.add(welcomeUserLabel, BorderLayout.NORTH);
+        welcomePanel.add(dateLabel, BorderLayout.CENTER);
+        
+        headerPanel.add(welcomePanel, BorderLayout.WEST);
+        
+        return headerPanel;
+    }
+    
+    private JPanel createStatsCard(String icon, String title, String value, Color color) {
+        JPanel card = new JPanel(new BorderLayout());
+        card.setBackground(Color.WHITE);
+        card.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(220, 220, 220), 1, true),
+            BorderFactory.createEmptyBorder(20, 20, 20, 20)));
+        
+        JLabel iconLabel = new JLabel(icon);
+        iconLabel.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 32));
+        iconLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        JLabel titleLabel = new JLabel(title);
+        titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        titleLabel.setForeground(DARK_GRAY);
+        titleLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        JLabel valueLabel = new JLabel(value);
+        valueLabel.setFont(new Font("Segoe UI", Font.BOLD, 24));
+        valueLabel.setForeground(color);
+        valueLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        JPanel textPanel = new JPanel(new BorderLayout());
+        textPanel.setBackground(Color.WHITE);
+        textPanel.add(titleLabel, BorderLayout.NORTH);
+        textPanel.add(valueLabel, BorderLayout.CENTER);
+        
+        card.add(iconLabel, BorderLayout.NORTH);
+        card.add(textPanel, BorderLayout.CENTER);
+        
+        return card;
+    }
+private JButton createActionButton(String title, String description, Color color) {
+        JButton button = new JButton();
+        button.setLayout(new BorderLayout());
+        button.setBackground(Color.WHITE);
+        button.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(220, 220, 220), 1, true),
+            BorderFactory.createEmptyBorder(15, 15, 15, 15)));
+        button.setFocusPainted(false);
+        button.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        
+        JLabel titleLabel = new JLabel(title);
+        titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        titleLabel.setForeground(color);
+        
+        JLabel descLabel = new JLabel(description);
+        descLabel.setFont(new Font("Segoe UI", Font.PLAIN, 11));
+        descLabel.setForeground(DARK_GRAY);
+        
+        button.add(titleLabel, BorderLayout.NORTH);
+        button.add(descLabel, BorderLayout.CENTER);
+        
+        button.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseEntered(MouseEvent e) {
+                button.setBackground(LIGHT_GRAY);
+            }
+            
+            @Override
+            public void mouseExited(MouseEvent e) {
+                button.setBackground(Color.WHITE);
+            }
+        });
+        
+        return button;
+    }    
+
+    private JPanel createAdvancedBookingScreen() {
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.setBackground(LIGHT_GRAY);
+        
+        // Header
+        JPanel headerPanel = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2d = (Graphics2D) g;
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                GradientPaint gradient = new GradientPaint(0, 0, WARNING_COLOR, 0, getHeight(), new Color(241, 196, 15));
+                g2d.setPaint(gradient);
+                g2d.fillRect(0, 0, getWidth(), getHeight());
+            }
+        };
+        headerPanel.setPreferredSize(new Dimension(0, 100));
+        headerPanel.setLayout(new BorderLayout());
+        
+        JLabel titleLabel = new JLabel("📅 Book New Appointment");
+        titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 28));
+        titleLabel.setForeground(Color.WHITE);
+        titleLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        titleLabel.setBorder(BorderFactory.createEmptyBorder(25, 0, 25, 0));
+        headerPanel.add(titleLabel, BorderLayout.CENTER);
+        
+        // Main content
+        JPanel contentPanel = new JPanel(new GridBagLayout());
+        contentPanel.setBackground(LIGHT_GRAY);
+        contentPanel.setBorder(BorderFactory.createEmptyBorder(30, 30, 30, 30));
+        GridBagConstraints gbc = new GridBagConstraints();
+        
+        // Booking form card
+        JPanel formCard = new JPanel(new GridBagLayout());
+        formCard.setBackground(Color.WHITE);
+        formCard.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(220, 220, 220), 1, true),
+            BorderFactory.createEmptyBorder(40, 40, 40, 40)));
+        
+        GridBagConstraints formGbc = new GridBagConstraints();
+        
+        // Title
+        JLabel welcomeLabel = new JLabel("Schedule Your Appointment");
+        welcomeLabel.setFont(new Font("Segoe UI", Font.BOLD, 24));
+        welcomeLabel.setForeground(DARK_GRAY);
+        welcomeLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        formGbc.gridx = 0; formGbc.gridy = 0; formGbc.gridwidth = 2;
+        formGbc.insets = new Insets(0, 0, 30, 0); formGbc.fill = GridBagConstraints.HORIZONTAL;
+        formCard.add(welcomeLabel, formGbc);
+        
+        // Doctor selection
+        JLabel doctorLabel = new JLabel("👨‍⚕ Select Doctor:");
+        doctorLabel.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        doctorLabel.setForeground(DARK_GRAY);
+        formGbc.gridy = 1; formGbc.insets = new Insets(0, 0, 5, 0);
+        formCard.add(doctorLabel, formGbc);
+        
+        doctorComboBox = new JComboBox<>();
+        for (Doctor doctor : doctors) {
+            doctorComboBox.addItem(doctor.getName() + " - " + doctor.getSpecialty());
+        }
+        doctorComboBox.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        doctorComboBox.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(220, 220, 220), 1),
+            BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+        formGbc.gridy = 2; formGbc.insets = new Insets(0, 0, 20, 0);
+        formCard.add(doctorComboBox, formGbc);
+        
+        // Time slot selection
+        JLabel timeLabel = new JLabel("⏰ Select Time Slot:");
+        timeLabel.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        timeLabel.setForeground(DARK_GRAY);
+        formGbc.gridy = 3; formGbc.insets = new Insets(0, 0, 5, 0);
+        formCard.add(timeLabel, formGbc);
+        
+        timeSlotComboBox = new JComboBox<>(new String[]{
+            "9:00 AM", "10:00 AM", "11:00 AM", "2:00 PM", "3:00 PM", "4:00 PM", "5:00 PM"
+        });
+        timeSlotComboBox.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        timeSlotComboBox.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(220, 220, 220), 1),
+            BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+        formGbc.gridy = 4; formGbc.insets = new Insets(0, 0, 20, 0);
+        formCard.add(timeSlotComboBox, formGbc);
+        
+        // Symptoms
+        JLabel symptomsLabel = new JLabel("📝 Symptoms/Reason for Visit:");
+        symptomsLabel.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        symptomsLabel.setForeground(DARK_GRAY);
+        formGbc.gridy = 5; formGbc.insets = new Insets(0, 0, 5, 0);
+        formCard.add(symptomsLabel, formGbc);
+        
+        symptomsArea = new JTextArea(4, 30);
+        symptomsArea.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        symptomsArea.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(220, 220, 220), 1),
+            BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+        symptomsArea.setLineWrap(true);
+        symptomsArea.setWrapStyleWord(true);
+        JScrollPane scrollPane = new JScrollPane(symptomsArea);
+        scrollPane.setBorder(BorderFactory.createLineBorder(new Color(220, 220, 220), 1));
+        formGbc.gridy = 6; formGbc.insets = new Insets(0, 0, 25, 0);
+        formCard.add(scrollPane, formGbc);
+        
+        // Buttons
+        JPanel buttonPanel = new JPanel(new FlowLayout());
+        buttonPanel.setBackground(Color.WHITE);
+        
+        JButton bookBtn = createAdvancedButton("📅 Book Appointment", WARNING_COLOR);
+        bookBtn.addActionListener(this::handleBooking);
+        buttonPanel.add(bookBtn);
+        
+        JButton backBtn = createAdvancedButton("← Back to Dashboard", DARK_GRAY);
+        backBtn.addActionListener(e -> cardLayout.show(mainPanel, "DASHBOARD"));
+        buttonPanel.add(backBtn);
+        
+        formGbc.gridy = 7; formGbc.insets = new Insets(0, 0, 0, 0);
+        formCard.add(buttonPanel, formGbc);
+        
+        gbc.gridx = 0; gbc.gridy = 0; gbc.anchor = GridBagConstraints.CENTER;
+        contentPanel.add(formCard, gbc);
+        
+        panel.add(headerPanel, BorderLayout.NORTH);
+        panel.add(contentPanel, BorderLayout.CENTER);
+        
+        return panel;
+    }
+    
+    private JPanel createAdvancedAppointmentsScreen() {
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.setBackground(LIGHT_GRAY);
+        
+        // Header
+        JPanel headerPanel = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2d = (Graphics2D) g;
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                GradientPaint gradient = new GradientPaint(0, 0, DANGER_COLOR, 0, getHeight(), new Color(192, 57, 43));
+                g2d.setPaint(gradient);
+                g2d.fillRect(0, 0, getWidth(), getHeight());
+            }
+        };
+        headerPanel.setPreferredSize(new Dimension(0, 100));
+        headerPanel.setLayout(new BorderLayout());
+        
+        JLabel titleLabel = new JLabel("📋 My Appointments");
+        titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 28));
+        titleLabel.setForeground(Color.WHITE);
+        titleLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        titleLabel.setBorder(BorderFactory.createEmptyBorder(25, 0, 25, 0));
+        headerPanel.add(titleLabel, BorderLayout.CENTER);
+        
+        // Main content
+        JPanel contentPanel = new JPanel(new BorderLayout());
+        contentPanel.setBackground(LIGHT_GRAY);
+        contentPanel.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
+        
+        // Table
+        String[] columns = {"Appointment ID", "Doctor", "Date", "Time", "Status", "Symptoms"};
+        appointmentTableModel = new DefaultTableModel(columns, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
+        appointmentTable = new JTable(appointmentTableModel);
+        appointmentTable.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        appointmentTable.setRowHeight(30);
+        appointmentTable.setBackground(Color.WHITE);
+        appointmentTable.setSelectionBackground(LIGHT_GRAY);
+        appointmentTable.getTableHeader().setFont(new Font("Segoe UI", Font.BOLD, 12));
+        appointmentTable.getTableHeader().setBackground(PRIMARY_COLOR);
+        appointmentTable.getTableHeader().setForeground(Color.WHITE);
+        
+        JScrollPane tableScrollPane = new JScrollPane(appointmentTable);
+        tableScrollPane.setBorder(BorderFactory.createLineBorder(new Color(220, 220, 220), 1));
+        
+        // Button panel
+        JPanel buttonPanel = new JPanel(new FlowLayout());
+        buttonPanel.setBackground(LIGHT_GRAY);
+        
+        JButton cancelBtn = createAdvancedButton("❌ Cancel Appointment", DANGER_COLOR);
+        cancelBtn.addActionListener(this::handleCancelAppointment);
+        buttonPanel.add(cancelBtn);
+        
+        JButton refreshBtn = createAdvancedButton("🔄 Refresh", SECONDARY_COLOR);
+        refreshBtn.addActionListener(e -> refreshAppointmentTable());
+        buttonPanel.add(refreshBtn);
+        
+        JButton backBtn = createAdvancedButton("← Back to Dashboard", DARK_GRAY);
+        backBtn.addActionListener(e -> cardLayout.show(mainPanel, "DASHBOARD"));
+        buttonPanel.add(backBtn);
+        
+        contentPanel.add(tableScrollPane, BorderLayout.CENTER);
+        contentPanel.add(buttonPanel, BorderLayout.SOUTH);
+        
+        panel.add(headerPanel, BorderLayout.NORTH);
+        panel.add(contentPanel, BorderLayout.CENTER);
+        
+        return panel;
+    }
+    
+    private void handleBooking(ActionEvent e) {
+        if (currentUser == null) {
+            showErrorDialog("Please login first");
+            return;
+        }
+        
+        String selectedDoctor = (String) doctorComboBox.getSelectedItem();
+        String selectedTime = (String) timeSlotComboBox.getSelectedItem();
+        String symptoms = symptomsArea.getText().trim();
+        
+        if (symptoms.isEmpty()) {
+            showErrorDialog("Please describe your symptoms or reason for visit");
+            return;
+        }
+        
+        String doctorName = selectedDoctor.split(" - ")[0];
+        String patientName = currentUser.getFullName();
+        String date = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"));
+        
+        Appointment appointment = new Appointment(doctorName, patientName, date, selectedTime, "Confirmed", symptoms);
+        appointments.add(appointment);
+        
+        // Save data after booking
+        saveData();
+        
+        showSuccessDialog("Appointment booked successfully!\nAppointment ID: " + appointment.getAppointmentId());
+        clearBookingFields();
+        refreshDashboard();
+        cardLayout.show(mainPanel, "DASHBOARD");
+    }
+    
+    private void handleCancelAppointment(ActionEvent e) {
+        int selectedRow = appointmentTable.getSelectedRow();
+        
+        if (selectedRow == -1) {
+            showErrorDialog("Please select an appointment to cancel");
+            return;
+        }
+        
+        // Get appointment ID from selected row
+        String appointmentId = (String) appointmentTableModel.getValueAt(selectedRow, 0);
+        String currentStatus = (String) appointmentTableModel.getValueAt(selectedRow, 4);
+        
+        // Check if appointment can be cancelled
+        if (currentStatus.equals("Cancelled")) {
+            showErrorDialog("This appointment is already cancelled");
+            return;
+        }
+        
+        if (currentStatus.equals("Completed")) {
+            showErrorDialog("Cannot cancel a completed appointment");
+            return;
+        }
+        
+        // Confirm cancellation
+        int confirm = JOptionPane.showConfirmDialog(
+            this,
+            "Are you sure you want to cancel this appointment?\n" +
+            "Appointment ID: " + appointmentId,
+            "Confirm Cancellation",
+            JOptionPane.YES_NO_OPTION,
+            JOptionPane.WARNING_MESSAGE
+        );
+        
+        if (confirm == JOptionPane.YES_OPTION) {
+            // Find and update the appointment status
+            for (Appointment appointment : appointments) {
+                if (appointment.getAppointmentId().equals(appointmentId)) {
+                    appointment.setStatus("Cancelled");
+                    break;
+                }
+            }
+            
+            // Save data after cancellation
+            saveData();
+            
+            // Refresh the table and dashboard
+            refreshAppointmentTable();
+            refreshDashboard();
+            showSuccessDialog("Appointment cancelled successfully!");
+        }
+    }
+    
+    private void refreshAppointmentTable() {
+        appointmentTableModel.setRowCount(0);
+        for (Appointment apt : appointments) {
+            if (currentUser != null && apt.getPatientName().equals(currentUser.getFullName())) {
+                appointmentTableModel.addRow(new Object[]{
+                    apt.getAppointmentId(),
+                    apt.getDoctorName(),
+                    apt.getDate(),
+                    apt.getTime(),
+                    apt.getStatus(),
+                    apt.getSymptoms()
+                });
+            }
+        }
+    }
+    
+    private void clearLoginFields() {
+        loginEmailField.setText("");
+        loginPasswordField.setText("");
+    }
+    
+    private void clearRegisterFields() {
+        regFirstNameField.setText("");
+        regLastNameField.setText("");
+        regEmailField.setText("");
+        regPhoneField.setText("");
+        regGenderComboBox.setSelectedIndex(0);
+        regPasswordField.setText("");
+    }
+    
+    private void clearBookingFields() {
+        doctorComboBox.setSelectedIndex(0);
+        timeSlotComboBox.setSelectedIndex(0);
+        symptomsArea.setText("");
+    }
+    
+    private String getUpcomingCount() {
+        return String.valueOf(appointments.stream()
+            .mapToInt(apt -> apt.getStatus().equals("Confirmed") ? 1 : 0)
+            .sum());
+    }
+    
+    private String getCompletedCount() {
+        return String.valueOf(appointments.stream()
+            .mapToInt(apt -> apt.getStatus().equals("Completed") ? 1 : 0)
+            .sum());
+    }
+    
+    private String getCancelledCount() {
+        return String.valueOf(appointments.stream()
+            .mapToInt(apt -> apt.getStatus().equals("Cancelled") ? 1 : 0)
+            .sum());
+    }
+    
+    private String getSuccessRate() {
+        if (appointments.isEmpty()) return "0%";
+        long completed = appointments.stream().mapToLong(apt -> apt.getStatus().equals("Completed") ? 1 : 0).sum();
+        long total = appointments.size();
+        return String.format("%.0f%%", (completed * 100.0) / total);
+    }
+    
+    private void showErrorDialog(String message) {
+        JOptionPane.showMessageDialog(this, message, "Error", JOptionPane.ERROR_MESSAGE);
+    }
+    
+    private void showSuccessDialog(String message) {
+        JOptionPane.showMessageDialog(this, message, "Success", JOptionPane.INFORMATION_MESSAGE);
+    }
+    
+    private void showEmergencyInfo() {
+        String message = "🚨 Emergency Contacts:\n\n" +
+                        "Ambulance: 911\n" +
+                        "Hospital Emergency: (555) 123-4567\n" +
+                        "Poison Control: (800) 222-1222\n\n" +
+                        "For immediate medical emergencies,\n" +
+                        "please call 911 or visit the nearest\n" +
+                        "emergency room.";
+        
+        JOptionPane.showMessageDialog(this, message, "Emergency Information", JOptionPane.WARNING_MESSAGE);
+    }
+    
+    private void showHelpInfo() {
+        String message = "❓ Help & Support:\n\n" +
+                        "• How to book an appointment\n" +
+                        "• Managing your profile\n" +
+                        "• Viewing appointment history\n" +
+                        "• Finding the right doctor\n\n" +
+                        "Contact Support:\n" +
+                        "📧 support@healthcare.com\n" +
+                        "📞 (555) 987-6543\n" +
+                        "🕒 Mon-Fri 9AM-6PM";
+        
+        JOptionPane.showMessageDialog(this, message, "Help & Support", JOptionPane.INFORMATION_MESSAGE);
+    }
+    
+    private void showProfileInfo() {
+        if (currentUser != null) {
+            String message = "👤 Profile Information:\n\n" +
+                            "Name: " + currentUser.getFullName() + "\n" +
+                            "Email: " + currentUser.getEmail() + "\n" +
+                            "Phone: " + currentUser.getPhone() + "\n" +
+                            "Gender: " + currentUser.getGender() + "\n" +
+                            "Age: " + currentUser.getAge();
+            
+            JOptionPane.showMessageDialog(this, message, "My Profile", JOptionPane.INFORMATION_MESSAGE);
+        }
+    }
+    
+    // Data Persistence Methods
+    private void saveData() {
+        try {
+            // Create data directory if it doesn't exist
+            Files.createDirectories(Paths.get(DATA_DIR));
+            
+            // Save users
+            saveUsers();
+            
+            // Save appointments
+            saveAppointments();
+            
+            // Save doctors (in case they were modified)
+            saveDoctors();
+            
+            System.out.println("Data saved successfully!");
+            
+        } catch (Exception e) {
+            System.err.println("Error saving data: " + e.getMessage());
+            e.printStackTrace();
+        }
+    }
+    
+    private void loadData() {
+        try {
+            // Load users
+            loadUsers();
+            
+            // Load appointments
+            loadAppointments();
+            
+            // Load doctors (if file exists, otherwise use default)
+            loadDoctors();
+            
+            System.out.println("Data loaded successfully!");
+            
+        } catch (Exception e) {
+            System.err.println("Error loading data: " + e.getMessage());
+            // Continue with default data if loading fails
+        }
+    }
+    
+    private void saveUsers() throws IOException {
+        try (ObjectOutputStream oos = new ObjectOutputStream(new FileOutputStream(USERS_FILE))) {
+            oos.writeObject(users);
+        }
+    }
+    
+    private void loadUsers() throws IOException, ClassNotFoundException {
+        File file = new File(USERS_FILE);
+        if (file.exists()) {
+            try (ObjectInputStream ois = new ObjectInputStream(new FileInputStream(USERS_FILE))) {
+                users = (List<User>) ois.readObject();
+            }
+        }
+    }
+    
+    private void saveAppointments() throws IOException {
+        try (ObjectOutputStream oos = new ObjectOutputStream(new FileOutputStream(APPOINTMENTS_FILE))) {
+            oos.writeObject(appointments);
+        }
+    }
+    
+    private void loadAppointments() throws IOException, ClassNotFoundException {
+        File file = new File(APPOINTMENTS_FILE);
+        if (file.exists()) {
+            try (ObjectInputStream ois = new ObjectInputStream(new FileInputStream(APPOINTMENTS_FILE))) {
+                appointments = (List<Appointment>) ois.readObject();
+            }
+        }
+    }
+    
+    private void saveDoctors() throws IOException {
+        try (ObjectOutputStream oos = new ObjectOutputStream(new FileOutputStream(DOCTORS_FILE))) {
+            oos.writeObject(doctors);
+        }
+    }
+    
+    private void loadDoctors() throws IOException, ClassNotFoundException {
+        File file = new File(DOCTORS_FILE);
+        if (file.exists()) {
+            try (ObjectInputStream ois = new ObjectInputStream(new FileInputStream(DOCTORS_FILE))) {
+                doctors = (List<Doctor>) ois.readObject();
+            }
+        }
+    }
+    
+    private JPanel createRefreshableStatsPanel() {
+        JPanel statsPanel = new JPanel(new GridLayout(2, 3, 15, 15));
+        statsPanel.setBackground(LIGHT_GRAY);
+        
+        statsPanel.add(createStatsCard("📅", "Total Appointments", String.valueOf(appointments.size()), PRIMARY_COLOR));
+        statsPanel.add(createStatsCard("👨‍⚕", "Available Doctors", String.valueOf(doctors.size()), SUCCESS_COLOR));
+        statsPanel.add(createStatsCard("⏰", "Upcoming", getUpcomingCount(), WARNING_COLOR));
+        statsPanel.add(createStatsCard("✅", "Completed", getCompletedCount(), SECONDARY_COLOR));
+        statsPanel.add(createStatsCard("❌", "Cancelled", getCancelledCount(), DANGER_COLOR));
+        statsPanel.add(createStatsCard("📊", "Success Rate", getSuccessRate(), new Color(155, 89, 182)));
+        
+        return statsPanel;
+    }
+    
+    private void refreshDashboard() {
+        // Find the dashboard panel in the card layout
+        for (Component comp : mainPanel.getComponents()) {
+            if (comp instanceof JPanel) {
+                JPanel panel = (JPanel) comp;
+                JPanel statsPanel = (JPanel) panel.getClientProperty("statsPanel");
+                if (statsPanel != null) {
+                    // Remove old stats
+                    statsPanel.removeAll();
+                    
+                    // Add updated stats
+                    statsPanel.add(createStatsCard("📅", "Total Appointments", String.valueOf(appointments.size()), PRIMARY_COLOR));
+                    statsPanel.add(createStatsCard("👨‍⚕", "Available Doctors", String.valueOf(doctors.size()), SUCCESS_COLOR));
+                    statsPanel.add(createStatsCard("⏰", "Upcoming", getUpcomingCount(), WARNING_COLOR));
+                    statsPanel.add(createStatsCard("✅", "Completed", getCompletedCount(), SECONDARY_COLOR));
+                    statsPanel.add(createStatsCard("❌", "Cancelled", getCancelledCount(), DANGER_COLOR));
+                    statsPanel.add(createStatsCard("📊", "Success Rate", getSuccessRate(), new Color(155, 89, 182)));
+                    
+                    // Refresh the display
+                    statsPanel.revalidate();
+                    statsPanel.repaint();
+                    break;
+                }
+            }
+        }
+    }
+    
+    private JPanel createDoctorsPreviewPanel() {
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.setBackground(LIGHT_GRAY);
+        panel.setBorder(BorderFactory.createTitledBorder(
+            BorderFactory.createLineBorder(DARK_GRAY),
+            "Featured Doctors",
+            TitledBorder.LEFT,
+            TitledBorder.TOP,
+            new Font("Segoe UI", Font.BOLD, 16),
+            DARK_GRAY));
+        
+        JPanel doctorsPanel = new JPanel(new GridLayout(1, 3, 10, 0));
+        doctorsPanel.setBackground(LIGHT_GRAY);
+        
+        // Show first 3 doctors as preview
+        for (int i = 0; i < Math.min(3, doctors.size()); i++) {
+            Doctor doctor = doctors.get(i);
+            doctorsPanel.add(createDoctorPreviewCard(doctor));
+        }
+        
+        panel.add(doctorsPanel, BorderLayout.CENTER);
+        
+        // View all doctors button
+        JButton viewAllBtn = createAdvancedButton("👨‍⚕ View All Doctors", SECONDARY_COLOR);
+        viewAllBtn.addActionListener(e -> cardLayout.show(mainPanel, "DOCTORS"));
+        
+        JPanel buttonPanel = new JPanel(new FlowLayout());
+        buttonPanel.setBackground(LIGHT_GRAY);
+        buttonPanel.add(viewAllBtn);
+        panel.add(buttonPanel, BorderLayout.SOUTH);
+        
+        return panel;
+    }
+    
+    private JPanel createDoctorPreviewCard(Doctor doctor) {
+        JPanel card = new JPanel(new BorderLayout());
+        card.setBackground(Color.WHITE);
+        card.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(220, 220, 220), 1, true),
+            BorderFactory.createEmptyBorder(15, 15, 15, 15)));
+        
+        // Doctor info
+        JLabel nameLabel = new JLabel(doctor.getName());
+        nameLabel.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        nameLabel.setForeground(DARK_GRAY);
+        
+        JLabel specialtyLabel = new JLabel(doctor.getSpecialty());
+        specialtyLabel.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        specialtyLabel.setForeground(PRIMARY_COLOR);
+        
+        JLabel experienceLabel = new JLabel("💼 " + doctor.getExperience());
+        experienceLabel.setFont(new Font("Segoe UI", Font.PLAIN, 11));
+        experienceLabel.setForeground(DARK_GRAY);
+        
+        JPanel infoPanel = new JPanel(new GridLayout(3, 1, 0, 2));
+        infoPanel.setBackground(Color.WHITE);
+        infoPanel.add(nameLabel);
+        infoPanel.add(specialtyLabel);
+        infoPanel.add(experienceLabel);
+        
+        card.add(infoPanel, BorderLayout.CENTER);
+        
+        return card;
+    }
+    
+    private JPanel createDoctorsScreen() {
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.setBackground(LIGHT_GRAY);
+        
+        // Header
+        JPanel headerPanel = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2d = (Graphics2D) g;
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                GradientPaint gradient = new GradientPaint(0, 0, SUCCESS_COLOR, 0, getHeight(), new Color(46, 204, 113));
+                g2d.setPaint(gradient);
+                g2d.fillRect(0, 0, getWidth(), getHeight());
+            }
+        };
+        headerPanel.setPreferredSize(new Dimension(0, 100));
+        headerPanel.setLayout(new BorderLayout());
+        
+        JLabel titleLabel = new JLabel("👨‍⚕ Our Expert Doctors");
+        titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 28));
+        titleLabel.setForeground(Color.WHITE);
+        titleLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        titleLabel.setBorder(BorderFactory.createEmptyBorder(25, 0, 25, 0));
+        headerPanel.add(titleLabel, BorderLayout.CENTER);
+        
+        // Main content - scrollable
+        JPanel contentPanel = new JPanel(new GridBagLayout());
+        contentPanel.setBackground(LIGHT_GRAY);
+        contentPanel.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
+        
+        JScrollPane scrollPane = new JScrollPane(contentPanel);
+        scrollPane.setBorder(null);
+        scrollPane.getVerticalScrollBar().setUnitIncrement(16);
+        
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.gridx = 0; gbc.gridy = 0; gbc.insets = new Insets(0, 0, 20, 0);
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        
+        // Add all doctors
+        for (Doctor doctor : doctors) {
+            contentPanel.add(createDetailedDoctorCard(doctor), gbc);
+            gbc.gridy++;
+        }
+        
+        // Back button
+        JButton backBtn = createAdvancedButton("← Back to Dashboard", DARK_GRAY);
+        backBtn.addActionListener(e -> cardLayout.show(mainPanel, "DASHBOARD"));
+        
+        JPanel buttonPanel = new JPanel(new FlowLayout());
+        buttonPanel.setBackground(LIGHT_GRAY);
+        buttonPanel.add(backBtn);
+        
+        panel.add(headerPanel, BorderLayout.NORTH);
+        panel.add(scrollPane, BorderLayout.CENTER);
+        panel.add(buttonPanel, BorderLayout.SOUTH);
+        
+        return panel;
+    }
+    
+    private JPanel createDetailedDoctorCard(Doctor doctor) {
+        JPanel card = new JPanel(new BorderLayout());
+        card.setBackground(Color.WHITE);
+        card.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(220, 220, 220), 1, true),
+            BorderFactory.createEmptyBorder(25, 25, 25, 25)));
+        card.setPreferredSize(new Dimension(800, 180));
+        
+        // Left side - Doctor info
+        JPanel leftPanel = new JPanel(new GridBagLayout());
+        leftPanel.setBackground(Color.WHITE);
+        GridBagConstraints gbc = new GridBagConstraints();
+        
+        // Doctor name
+        JLabel nameLabel = new JLabel(doctor.getName());
+        nameLabel.setFont(new Font("Segoe UI", Font.BOLD, 20));
+        nameLabel.setForeground(DARK_GRAY);
+        gbc.gridx = 0; gbc.gridy = 0; gbc.anchor = GridBagConstraints.WEST;
+        gbc.insets = new Insets(0, 0, 5, 0);
+        leftPanel.add(nameLabel, gbc);
+        
+        // Specialty and description
+        JLabel specialtyLabel = new JLabel(doctor.getSpecialty() + " - " + doctor.getDescription());
+        specialtyLabel.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        specialtyLabel.setForeground(PRIMARY_COLOR);
+        gbc.gridy = 1; gbc.insets = new Insets(0, 0, 10, 0);
+        leftPanel.add(specialtyLabel, gbc);
+        
+        // Qualifications
+        JLabel qualLabel = new JLabel("🎓 " + doctor.getQualifications());
+        qualLabel.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        qualLabel.setForeground(DARK_GRAY);
+        gbc.gridy = 2; gbc.insets = new Insets(0, 0, 5, 0);
+        leftPanel.add(qualLabel, gbc);
+        
+        // Experience
+        JLabel expLabel = new JLabel("💼 " + doctor.getExperience());
+        expLabel.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        expLabel.setForeground(DARK_GRAY);
+        gbc.gridy = 3; gbc.insets = new Insets(0, 0, 5, 0);
+        leftPanel.add(expLabel, gbc);
+        
+        // Availability
+        JLabel availLabel = new JLabel("🕒 Available: " + doctor.getAvailability());
+        availLabel.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        availLabel.setForeground(DARK_GRAY);
+        gbc.gridy = 4; gbc.insets = new Insets(0, 0, 0, 0);
+        leftPanel.add(availLabel, gbc);
+        
+        // Right side - Book appointment button
+        JPanel rightPanel = new JPanel(new GridBagLayout());
+        rightPanel.setBackground(Color.WHITE);
+        GridBagConstraints rightGbc = new GridBagConstraints();
+        
+        // Book appointment button
+        JButton bookBtn = createAdvancedButton("📅 Book Appointment", PRIMARY_COLOR);
+        bookBtn.addActionListener(e -> {
+            // Pre-select this doctor in booking screen
+            cardLayout.show(mainPanel, "BOOKING");
+            // Find and select the doctor in the combo box
+            for (int i = 0; i < doctorComboBox.getItemCount(); i++) {
+                if (doctorComboBox.getItemAt(i).startsWith(doctor.getName())) {
+                    doctorComboBox.setSelectedIndex(i);
+                    break;
+                }
+            }
+        });
+        rightGbc.gridx = 0; rightGbc.gridy = 0; rightGbc.anchor = GridBagConstraints.CENTER;
+        rightPanel.add(bookBtn, rightGbc);
+        
+        card.add(leftPanel, BorderLayout.WEST);
+        card.add(rightPanel, BorderLayout.EAST);
+        
+        return card;
+    }
+    
+    private JPanel createAISymptomCheckerScreen() {
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.setBackground(new Color(248, 249, 250));
+        
+        // Header with AI theme
+        JPanel headerPanel = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2d = (Graphics2D) g;
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                
+                // AI-themed gradient
+                Color[] colors = {new Color(142, 68, 173), new Color(74, 144, 226), new Color(46, 204, 113)};
+                float[] fractions = {0.0f, 0.5f, 1.0f};
+                LinearGradientPaint gradient = new LinearGradientPaint(0, 0, getWidth(), getHeight(), fractions, colors);
+                g2d.setPaint(gradient);
+                g2d.fillRect(0, 0, getWidth(), getHeight());
+                
+                // AI circuit pattern overlay
+                g2d.setColor(new Color(255, 255, 255, 30));
+                g2d.setStroke(new BasicStroke(2));
+                for (int i = 0; i < getWidth(); i += 50) {
+                    g2d.drawLine(i, 0, i + 20, getHeight());
+                    g2d.drawLine(0, i/2, getWidth(), i/2 + 10);
+                }
+            }
+        };
+        headerPanel.setPreferredSize(new Dimension(0, 120));
+        headerPanel.setLayout(new BorderLayout());
+        
+        JPanel titleSection = new JPanel(new BorderLayout());
+        titleSection.setOpaque(false);
+        
+        JLabel mainTitle = new JLabel("🤖 AI Health Assistant");
+        mainTitle.setFont(new Font("Segoe UI", Font.BOLD, 32));
+        mainTitle.setForeground(Color.WHITE);
+        mainTitle.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        JLabel subtitle = new JLabel("Smart Symptom Analysis & Doctor Recommendations");
+        subtitle.setFont(new Font("Segoe UI", Font.PLAIN, 16));
+        subtitle.setForeground(new Color(255, 255, 255, 200));
+        subtitle.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        titleSection.add(mainTitle, BorderLayout.CENTER);
+        titleSection.add(subtitle, BorderLayout.SOUTH);
+        titleSection.setBorder(BorderFactory.createEmptyBorder(25, 0, 25, 0));
+        
+        headerPanel.add(titleSection, BorderLayout.CENTER);
+        
+        // Main content
+        JPanel contentPanel = new JPanel(new BorderLayout());
+        contentPanel.setBackground(new Color(248, 249, 250));
+        contentPanel.setBorder(BorderFactory.createEmptyBorder(30, 30, 30, 30));
+        
+        // Left side - Symptom input
+        JPanel leftPanel = createSymptomInputPanel();
+        
+        // Right side - Results and recommendations
+        JPanel rightPanel = createResultsPanel();
+        
+        JSplitPane splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, leftPanel, rightPanel);
+        splitPane.setDividerLocation(500);
+        splitPane.setResizeWeight(0.5);
+        splitPane.setBorder(null);
+        
+        contentPanel.add(splitPane, BorderLayout.CENTER);
+        
+        // Bottom buttons
+        JPanel buttonPanel = new JPanel(new FlowLayout());
+        buttonPanel.setBackground(new Color(248, 249, 250));
+        
+        JButton backBtn = createAdvancedButton("← Back to Dashboard", DARK_GRAY);
+        backBtn.addActionListener(e -> cardLayout.show(mainPanel, "DASHBOARD"));
+        buttonPanel.add(backBtn);
+        
+        contentPanel.add(buttonPanel, BorderLayout.SOUTH);
+        
+        panel.add(headerPanel, BorderLayout.NORTH);
+        panel.add(contentPanel, BorderLayout.CENTER);
+        
+        return panel;
+    }
+    
+    private JPanel createSymptomInputPanel() {
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.setBackground(Color.WHITE);
+        panel.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(220, 220, 220), 1, true),
+            BorderFactory.createEmptyBorder(30, 30, 30, 30)));
+        
+        JLabel titleLabel = new JLabel("🔍 Describe Your Symptoms");
+        titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 20));
+        titleLabel.setForeground(new Color(44, 62, 80));
+        titleLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 20, 0));
+        
+        // Symptom categories
+        JPanel categoriesPanel = new JPanel(new GridLayout(3, 2, 10, 10));
+        categoriesPanel.setBackground(Color.WHITE);
+        categoriesPanel.setBorder(BorderFactory.createTitledBorder("Select Symptom Categories:"));
+        
+        JCheckBox headacheBox = new JCheckBox("🧠 Headache/Migraine");
+        JCheckBox feverBox = new JCheckBox("🌡 Fever/Temperature");
+        JCheckBox coughBox = new JCheckBox("😷 Cough/Cold");
+        JCheckBox stomachBox = new JCheckBox("🤢 Stomach Issues");
+        JCheckBox chestBox = new JCheckBox("💓 Chest Pain");
+        JCheckBox fatigueBox = new JCheckBox("😴 Fatigue/Weakness");
+        
+        categoriesPanel.add(headacheBox);
+        categoriesPanel.add(feverBox);
+        categoriesPanel.add(coughBox);
+        categoriesPanel.add(stomachBox);
+        categoriesPanel.add(chestBox);
+        categoriesPanel.add(fatigueBox);
+        
+        // Detailed symptoms
+        JLabel detailLabel = new JLabel("📝 Describe in Detail:");
+        detailLabel.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        detailLabel.setBorder(BorderFactory.createEmptyBorder(20, 0, 10, 0));
+        
+        JTextArea symptomArea = new JTextArea(6, 30);
+        symptomArea.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        symptomArea.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        symptomArea.setLineWrap(true);
+        symptomArea.setWrapStyleWord(true);
+        symptomArea.setText("Please describe your symptoms in detail...");
+        symptomArea.setForeground(Color.GRAY);
+        
+        symptomArea.addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusGained(FocusEvent e) {
+                if (symptomArea.getText().equals("Please describe your symptoms in detail...")) {
+                    symptomArea.setText("");
+                    symptomArea.setForeground(Color.BLACK);
+                }
+            }
+            
+            @Override
+            public void focusLost(FocusEvent e) {
+                if (symptomArea.getText().isEmpty()) {
+                    symptomArea.setText("Please describe your symptoms in detail...");
+                    symptomArea.setForeground(Color.GRAY);
+                }
+            }
+        });
+        
+        JScrollPane scrollPane = new JScrollPane(symptomArea);
+        scrollPane.setBorder(BorderFactory.createLineBorder(new Color(220, 220, 220)));
+        
+        // Duration and severity
+        JPanel infoPanel = new JPanel(new GridLayout(2, 2, 10, 10));
+        infoPanel.setBackground(Color.WHITE);
+        infoPanel.setBorder(BorderFactory.createEmptyBorder(20, 0, 20, 0));
+        
+        JLabel durationLabel = new JLabel("⏰ Duration:");
+        JComboBox<String> durationBox = new JComboBox<>(new String[]{
+            "Less than 1 day", "1-3 days", "1 week", "2-4 weeks", "More than 1 month"
+        });
+        
+        JLabel severityLabel = new JLabel("📊 Severity:");
+        JComboBox<String> severityBox = new JComboBox<>(new String[]{
+            "Mild", "Moderate", "Severe", "Very Severe"
+        });
+        
+        infoPanel.add(durationLabel);
+        infoPanel.add(durationBox);
+        infoPanel.add(severityLabel);
+        infoPanel.add(severityBox);
+        
+        // Analyze button
+        JButton analyzeBtn = createAdvancedButton("🔬 Analyze Symptoms", new Color(142, 68, 173));
+        analyzeBtn.addActionListener(e -> performSymptomAnalysis(
+            new JCheckBox[]{headacheBox, feverBox, coughBox, stomachBox, chestBox, fatigueBox},
+            symptomArea.getText(),
+            (String) durationBox.getSelectedItem(),
+            (String) severityBox.getSelectedItem()
+        ));
+        
+        panel.add(titleLabel, BorderLayout.NORTH);
+        
+        JPanel centerPanel = new JPanel(new BorderLayout());
+        centerPanel.setBackground(Color.WHITE);
+        centerPanel.add(categoriesPanel, BorderLayout.NORTH);
+        centerPanel.add(detailLabel, BorderLayout.CENTER);
+        
+        JPanel bottomPanel = new JPanel(new BorderLayout());
+        bottomPanel.setBackground(Color.WHITE);
+        bottomPanel.add(scrollPane, BorderLayout.CENTER);
+        bottomPanel.add(infoPanel, BorderLayout.SOUTH);
+        
+        centerPanel.add(bottomPanel, BorderLayout.SOUTH);
+        panel.add(centerPanel, BorderLayout.CENTER);
+        panel.add(analyzeBtn, BorderLayout.SOUTH);
+        
+        return panel;
+    }
+    
+    private JPanel createResultsPanel() {
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.setBackground(Color.WHITE);
+        panel.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(220, 220, 220), 1, true),
+            BorderFactory.createEmptyBorder(30, 30, 30, 30)));
+        
+        JLabel titleLabel = new JLabel("🎯 AI Analysis Results");
+        titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 20));
+        titleLabel.setForeground(new Color(44, 62, 80));
+        titleLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 20, 0));
+        
+        // Results area
+        JTextArea resultsArea = new JTextArea(15, 30);
+        resultsArea.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        resultsArea.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
+        resultsArea.setLineWrap(true);
+        resultsArea.setWrapStyleWord(true);
+        resultsArea.setEditable(false);
+        resultsArea.setBackground(new Color(248, 249, 250));
+        resultsArea.setText("🤖 AI Analysis will appear here...\n\nPlease describe your symptoms and click 'Analyze Symptoms' to get:\n\n• Possible conditions\n• Recommended specialists\n• Urgency level\n• Next steps\n• Health tips");
+        
+        JScrollPane scrollPane = new JScrollPane(resultsArea);
+        scrollPane.setBorder(BorderFactory.createLineBorder(new Color(220, 220, 220)));
+        
+        // Store reference for updates
+        panel.putClientProperty("resultsArea", resultsArea);
+        
+        panel.add(titleLabel, BorderLayout.NORTH);
+        panel.add(scrollPane, BorderLayout.CENTER);
+        
+        return panel;
+    }
+    
+    private void performSymptomAnalysis(JCheckBox[] symptoms, String description, String duration, String severity) {
+        // Find the results panel
+        JPanel resultsPanel = null;
+        for (Component comp : mainPanel.getComponents()) {
+            if (comp instanceof JPanel) {
+                JPanel p = (JPanel) comp;
+                if (p.getClientProperty("resultsArea") != null) {
+                    resultsPanel = p;
+                    break;
+                }
+            }
+        }
+        
+        // Find results panel in the current symptom checker screen
+        Component[] components = mainPanel.getComponents();
+        for (Component comp : components) {
+            if (comp instanceof JPanel) {
+                JTextArea resultsArea = findResultsArea((JPanel) comp);
+                if (resultsArea != null) {
+                    // Perform AI analysis
+                    String analysis = generateAIAnalysis(symptoms, description, duration, severity);
+                    resultsArea.setText(analysis);
+                    break;
+                }
+            }
+        }
+    }
+    
+    private JTextArea findResultsArea(JPanel panel) {
+        JTextArea resultsArea = (JTextArea) panel.getClientProperty("resultsArea");
+        if (resultsArea != null) {
+            return resultsArea;
+        }
+        
+        for (Component comp : panel.getComponents()) {
+            if (comp instanceof JPanel) {
+                JTextArea found = findResultsArea((JPanel) comp);
+                if (found != null) return found;
+            } else if (comp instanceof JSplitPane) {
+                JSplitPane split = (JSplitPane) comp;
+                if (split.getRightComponent() instanceof JPanel) {
+                    JPanel rightPanel = (JPanel) split.getRightComponent();
+                    return (JTextArea) rightPanel.getClientProperty("resultsArea");
+                }
+            }
+        }
+        return null;
+    }
+    
+    private String generateAIAnalysis(JCheckBox[] symptoms, String description, String duration, String severity) {
+        StringBuilder analysis = new StringBuilder();
+        analysis.append("🤖 AI HEALTH ANALYSIS REPORT\n");
+        analysis.append("═══════════════════════════════════\n\n");
+        
+        // Analyze selected symptoms
+        java.util.List<String> selectedSymptoms = new java.util.ArrayList<>();
+        String[] symptomNames = {"Headache/Migraine", "Fever/Temperature", "Cough/Cold", "Stomach Issues", "Chest Pain", "Fatigue/Weakness"};
+        
+        for (int i = 0; i < symptoms.length; i++) {
+            if (symptoms[i].isSelected()) {
+                selectedSymptoms.add(symptomNames[i]);
+            }
+        }
+        
+        // Generate analysis based on symptoms
+        analysis.append("📋 SYMPTOMS DETECTED:\n");
+        if (selectedSymptoms.isEmpty()) {
+            analysis.append("• No specific categories selected\n");
+        } else {
+            for (String symptom : selectedSymptoms) {
+                analysis.append("• ").append(symptom).append("\n");
+            }
+        }
+        
+        analysis.append("\n⏰ DURATION: ").append(duration).append("\n");
+        analysis.append("📊 SEVERITY: ").append(severity).append("\n\n");
+        
+        // AI-powered recommendations
+        analysis.append("🎯 POSSIBLE CONDITIONS:\n");
+        String recommendations = getConditionRecommendations(selectedSymptoms, severity);
+        analysis.append(recommendations).append("\n");
+        
+        analysis.append("👨‍⚕ RECOMMENDED SPECIALISTS:\n");
+        String specialists = getSpecialistRecommendations(selectedSymptoms);
+        analysis.append(specialists).append("\n");
+        
+        analysis.append("🚨 URGENCY LEVEL: ");
+        String urgency = getUrgencyLevel(selectedSymptoms, severity);
+        analysis.append(urgency).append("\n\n");
+        
+        analysis.append("📝 NEXT STEPS:\n");
+        analysis.append("• Schedule appointment with recommended specialist\n");
+        analysis.append("• Monitor symptoms and note any changes\n");
+        analysis.append("• Keep a symptom diary\n");
+        if (urgency.contains("HIGH")) {
+            analysis.append("• Seek immediate medical attention\n");
+        }
+        
+        analysis.append("\n💡 HEALTH TIPS:\n");
+        analysis.append("• Stay hydrated and get adequate rest\n");
+        analysis.append("• Avoid self-medication without consultation\n");
+        analysis.append("• Maintain a healthy diet and exercise routine\n");
+        
+        analysis.append("\n⚠ DISCLAIMER:\n");
+        analysis.append("This AI analysis is for informational purposes only.\n");
+        analysis.append("Always consult with a qualified healthcare professional\n");
+        analysis.append("for proper diagnosis and treatment.");
+        
+        return analysis.toString();
+    }
+    
+    private String getConditionRecommendations(java.util.List<String> symptoms, String severity) {
+        StringBuilder conditions = new StringBuilder();
+        
+        if (symptoms.contains("Headache/Migraine")) {
+            conditions.append("• Tension headache, Migraine, Cluster headache\n");
+        }
+        if (symptoms.contains("Fever/Temperature")) {
+            conditions.append("• Viral infection, Bacterial infection, Flu\n");
+        }
+        if (symptoms.contains("Cough/Cold")) {
+            conditions.append("• Common cold, Bronchitis, Allergies\n");
+        }
+        if (symptoms.contains("Stomach Issues")) {
+            conditions.append("• Gastritis, Food poisoning, IBS\n");
+        }
+        if (symptoms.contains("Chest Pain")) {
+            conditions.append("• Muscle strain, Acid reflux, Heart condition\n");
+        }
+        if (symptoms.contains("Fatigue/Weakness")) {
+            conditions.append("• Anemia, Thyroid issues, Sleep disorders\n");
+        }
+        
+        if (conditions.length() == 0) {
+            conditions.append("• General health assessment recommended\n");
+        }
+        
+        return conditions.toString();
+    }
+    
+    private String getSpecialistRecommendations(java.util.List<String> symptoms) {
+        java.util.Set<String> specialists = new java.util.HashSet<>();
+        
+        if (symptoms.contains("Headache/Migraine")) {
+            specialists.add("• Neurologist - Brain and nerve specialist");
+        }
+        if (symptoms.contains("Fever/Temperature") || symptoms.contains("Cough/Cold")) {
+            specialists.add("• General Physician - Primary care doctor");
+        }
+        if (symptoms.contains("Stomach Issues")) {
+            specialists.add("• Gastroenterologist - Digestive system specialist");
+        }
+        if (symptoms.contains("Chest Pain")) {
+            specialists.add("• Cardiologist - Heart specialist");
+        }
+        if (symptoms.contains("Fatigue/Weakness")) {
+            specialists.add("• Internal Medicine - General health specialist");
+        }
+        
+        if (specialists.isEmpty()) {
+            specialists.add("• General Physician - Primary care consultation");
+        }
+        
+        return String.join("\n", specialists) + "\n";
+    }
+    
+    private String getUrgencyLevel(java.util.List<String> symptoms, String severity) {
+        if (symptoms.contains("Chest Pain") && (severity.equals("Severe") || severity.equals("Very Severe"))) {
+            return "🔴 HIGH - Seek immediate medical attention";
+        }
+        if (severity.equals("Very Severe")) {
+            return "🟡 MODERATE-HIGH - Schedule appointment within 24-48 hours";
+        }
+        if (severity.equals("Severe")) {
+            return "🟡 MODERATE - Schedule appointment within a week";
+        }
+        return "🟢 LOW - Schedule routine appointment";
+    }
+    
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> {
+            try {
+                UIManager.setLookAndFeel("javax.swing.plaf.nimbus.NimbusLookAndFeel");
+            } catch (Exception e) {
+                // Use default look and feel if Nimbus is not available
+            }
+            new DoctorAppointmentSystem().setVisible(true);
+        });
+    }
+}
+
+// Supporting classes
+class Doctor implements Serializable {
+    private static final long serialVersionUID = 1L;
+    private String name;
+    private String specialty;
+    private String description;
+    private String availability;
+    private String experience;
+    private String qualifications;
+    
+    public Doctor(String name, String specialty, String description, String availability, 
+                  String experience, String qualifications) {
+        this.name = name;
+        this.specialty = specialty;
+        this.description = description;
+        this.availability = availability;
+        this.experience = experience;
+        this.qualifications = qualifications;
+    }
+    
+    public String getName() { return name; }
+    public String getSpecialty() { return specialty; }
+    public String getDescription() { return description; }
+    public String getAvailability() { return availability; }
+    public String getExperience() { return experience; }
+    public String getQualifications() { return qualifications; }
+}
+
+class User implements Serializable {
+    private static final long serialVersionUID = 1L;
+    private String firstName;
+    private String lastName;
+    private String email;
+    private String password;
+    private String phone;
+    private String gender;
+    private String age;
+    
+    public User(String firstName, String lastName, String email, String password, 
+                String phone, String gender, String age) {
+        this.firstName = firstName;
+        this.lastName = lastName;
+        this.email = email;
+        this.password = password;
+        this.phone = phone;
+        this.gender = gender;
+        this.age = age;
+    }
+    
+    public String getFirstName() { return firstName; }
+    public String getLastName() { return lastName; }
+    public String getFullName() { return firstName + " " + lastName; }
+    public String getEmail() { return email; }
+    public String getPassword() { return password; }
+    public String getPhone() { return phone; }
+    public String getGender() { return gender; }
+    public String getAge() { return age; }
+}
+
+class Appointment implements Serializable {
+    private static final long serialVersionUID = 1L;
+    private String doctorName;
+    private String patientName;
+    private String date;
+    private String time;
+    private String status;
+    private String symptoms;
+    private String appointmentId;
+    
+    public Appointment(String doctorName, String patientName, String date, String time, 
+                      String status, String symptoms) {
+        this.doctorName = doctorName;
+        this.patientName = patientName;
+        this.date = date;
+        this.time = time;
+        this.status = status;
+        this.symptoms = symptoms;
+        this.appointmentId = "APT" + System.currentTimeMillis();
+    }
+    
+    public String getDoctorName() { return doctorName; }
+    public String getPatientName() { return patientName; }
+    public String getDate() { return date; }
+    public String getTime() { return time; }
+    public String getStatus() { return status; }
+    public String getSymptoms() { return symptoms; }
+    public String getAppointmentId() { return appointmentId; }
+    
+    public void setStatus(String status) { this.status = status; }
+}
